@@ -1,4 +1,4 @@
-const CACHE = "shop360-shell-v3";
+const CACHE = "shop360-shell-v4";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
