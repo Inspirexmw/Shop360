@@ -3453,7 +3453,7 @@ html body #page-dashboard .stock-panel{
 :root[data-theme="dark"] body .rail-action:hover{background:rgba(153,206,0,.12)!important;border-color:rgba(153,206,0,.4)!important;color:#d3f878!important}
 
 /* ---- POS --------------------------------------------------------------- */
-:root[data-theme="dark"] body .pos-product-emoji{background:#191919!important;border-color:#262626!important}
+:root[data-theme="dark"] body .pos-product-emoji{background:#191919!important;border-color:#262626!important;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
 :root[data-theme="dark"] body #page-pos .pos-product-price{color:#c6ee66!important}
 :root[data-theme="dark"] body #page-pos .pos-product-stock{background:rgba(153,206,0,.12)!important;color:#c6ee66!important}
 :root[data-theme="dark"] body #page-pos .pos-product-stock.out{background:rgba(255,154,168,.13)!important;color:#ff9aa8!important}
