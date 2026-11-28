@@ -1396,7 +1396,7 @@ document.querySelectorAll('#aiColors .color-block').forEach(b=>{const color=b.qu
 if(!variants.length){toast('Add a colour and a quantity for at least one size.');return}
 if(new Set(variants.map(v=>v.sku)).size<variants.length){toast('Two colours look the same. Use different colour names.');return}
 state.products.push({id,name,model:ai.model,sub:ai.sub,brand:ai.brand||'Unbranded',category:c.name,expiryTracked:d.expiryTracked==='on',price:+d.price,cost:+d.cost,emoji:EMOJI[c.name]||'👟',variants});
-activity('Product created',name,c.name,`+${variants.reduce((a,v)=>a+v.shop,0)} ${c.unit}`);persist();closeModal();renderAll();toast('Product added with its colours and sizes.')}
+activity('Product created',name,c.name,`+${variants.reduce((a,v)=>a+v.shop,0)} ${c.unit}`);persist();renderAll();viewProduct(id);toast('Product added. You can assign barcodes to its variants now.')}
 function catValue(){const o={};state.products.forEach(p=>o[p.category]=(o[p.category]||0)+totalPairs(p)*p.cost);return o}
 const BK_KEYS=['products','sales','categories','brands','payments','refunds','orders','customers','layaways','receivings','transfers','activity','migrations','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'];
 const snaps=()=>[];
