@@ -3163,7 +3163,7 @@ html body .shop360-header .main-nav .nav-group-toggle:after{display:none!importa
 @media(min-width:721px){
   html body .app{
     display:grid!important;
-    grid-template-columns:260px minmax(0,1fr)!important;
+    grid-template-columns:238px minmax(0,1fr)!important;
     align-items:start!important;
     gap:16px!important;
     padding:14px 20px!important;
