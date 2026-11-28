@@ -170,6 +170,7 @@ async function flushSave(){
   }
 }
 function persist(){
+  window._renderDirty=true;
   try{saveQueue.push(JSON.stringify(state));}catch(e){return false;}
   showSaveStatus('saving','Saving…');
   clearTimeout(saveTimer);
@@ -648,7 +649,12 @@ function navigate(page){
   toggleMobileMore(false);
   const names={dashboard:'Dashboard',pos:'Point of Sale',inventory:'Inventory',sales:'Sales & orders',receiving:'Stock log',transfers:'Stock transfers',reports:'Reports',daily:'Daily report',team:'Team & access',audit:'Audit trail',customers:'Customers',layaway:'Lay-by',orders:'Stock orders',suppliers:'Suppliers',finance:'Finance',settings:'Settings',account:'My Account'};
   const crumb=document.getElementById('crumb');if(crumb)crumb.textContent=names[page]||page;
-  if(page==='settings')renderSettingsPage();renderAll();
+  const pageRenders={dashboard:['renderDashboard'],pos:['renderPosProducts','renderPosCart'],inventory:['renderInventory','renderInventoryAudit'],sales:['renderSales'],receiving:['renderReceiving'],reports:['renderReports','renderPeriodReport'],daily:['renderDaily'],customers:['renderCustomers'],layaway:['renderLayaway'],orders:['renderOrders'],suppliers:['renderSuppliers'],finance:['renderFinance'],settings:['renderSettingsPage']};
+  // Full re-render only when state changed since the last render; otherwise render just the page being opened.
+  if(window._renderDirty&&pageRenders[page]){window._renderDirty=false;renderAll();return}
+  syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderNotif();
+  (pageRenders[page]||[]).forEach(f=>{if(typeof window[f]==='function')window[f]()});
+  applyBrand();
 }
 function toggleNavGroup(name){
   const group=document.querySelector('.sidebar [data-nav-group="'+name+'"]');if(!group)return;
@@ -746,7 +752,7 @@ function renderInventoryAudit(){const el=document.getElementById('inventoryAudit
 function printInventoryAudit(mode){pdfInventoryRun(mode||'print')}
 function downloadInventoryAudit(){pdfInventoryRun('download')}
 function exportInventoryAudit(){const rows=[['Date','Reference','Product','Variant','Movement','Quantity','Batch/source','Unit cost MWK','Responsible user'],...inventoryMovementRows().map(x=>[x.date,x.ref,x.product,x.variant,x.type,x.qty,x.batch,x.cost,x.user])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='shop360-inventory-movement-report.csv';a.click();URL.revokeObjectURL(a.href);toast('Inventory movement report exported.')}
-function renderAll(){syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderDashboard();renderPosProducts();renderPosCart();renderInventory();renderSales();renderReceiving();renderReports();renderInventoryAudit();renderDaily();renderCustomers();renderLayaway();renderOrders();renderSuppliers();renderFinance();renderPeriodReport();renderNotif();applyBrand()}
+function renderAll(){window._renderDirty=false;syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderDashboard();renderPosProducts();renderPosCart();renderInventory();renderSales();renderReceiving();renderReports();renderInventoryAudit();renderDaily();renderCustomers();renderLayaway();renderOrders();renderSuppliers();renderFinance();renderPeriodReport();renderNotif();applyBrand()}
 function openModal(type){modalType=type;let title='',body='';if(type==='product'){title='Add opening stock';body=addItemHTML();setTimeout(aiInit,0)}
 if(type==='receive'){title='Stock adjustment';body=`<form id="recordForm" onsubmit="saveAdjust(event)"><div class="form-note"><b>Add pairs</b> puts stock back or in as a new batch (blank cost = current cost). <b>Remove pairs</b> takes stock out, oldest batch first. Use it for returns, count corrections, damaged, lost pairs and small local top-ups. It is not a sale and it is always logged. Ordered deliveries are received from the order itself.</div><div class="form-grid" style="margin-top:8px"><div class="field"><label>SHOE MODEL</label><select name="productId" required onchange="fillVariants(this.value,'receiveVariant')">${productOptions()}</select></div><div class="field"><label>COLOUR & SIZE</label><select name="sku" id="receiveVariant" required>${variantOptions(state.products[0])}</select></div><div class="field"><label>ADJUSTMENT</label><select name="dir"><option value="add">Add pairs</option><option value="remove">Remove pairs</option></select></div><div class="field"><label>REASON</label><select name="reason"><option>Customer return</option><option>Count correction</option><option>Local top-up</option><option>Damaged or lost</option>${FEATURES.expiry?'<option>Expired</option>':''}<option>Other</option></select></div><div class="field"><label>PAIRS</label><input name="qty" type="number" min="1" required value="1"></div><div class="field"><label>COST PER PAIR (K, when adding)</label><input name="cost" type="number" min="0" placeholder="Blank = current cost"></div><div class="field" id="adjExp"><label>EXPIRY DATE (REQUIRED FOR TRACKED ITEMS)</label><input name="expiry" type="date"></div><div class="field" id="adjLot"><label>BATCH / LOT (OPTIONAL)</label><input name="lot"></div><div class="field"><label>NOTE OR SUPPLIER (OPTIONAL)</label><input name="supplier"></div></div><div class="form-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancel</button><button class="btn primary">Confirm adjustment</button></div></form>`;setTimeout(adjExpiry,0)}
 document.getElementById('modalTitle').textContent=title;document.getElementById('modalBody').innerHTML=body;document.getElementById('modalBackdrop').classList.add('show');}
