@@ -3215,7 +3215,9 @@ html body .shop360-header .main-nav .nav-group-toggle:after{display:none!importa
 }
 
 
-/* Dashboard layout correction: let Stock health use the full row beneath Sales overview and its summary metrics. */
+/* Restore the dashboard's original two-panel row and remove the redundant sales-summary rail. */
 @media(min-width:1051px){
-  html body #page-dashboard .stock-panel{grid-column:1 / -1;}
+  html body #page-dashboard .grid2{grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr)!important;align-items:stretch;}
+  html body #page-dashboard #salesSummary{display:none!important;}
+  html body #page-dashboard .stock-panel{grid-column:auto!important;}
 }
