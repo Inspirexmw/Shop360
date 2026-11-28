@@ -634,7 +634,7 @@ function navigate(page){
   document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));
   const target=document.getElementById('page-'+page);if(target)target.classList.remove('hidden');
   document.querySelectorAll('.nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page&&(!b.dataset.finTab||b.dataset.finTab===finTab)));
-  document.querySelectorAll('.main-nav .nav-group').forEach(g=>{
+  document.querySelectorAll('.sidebar .nav-group').forEach(g=>{
     const active=!!g.querySelector('.nav-subnav button.active');
     g.classList.toggle('is-current',active);
     if(active){g.classList.add('is-open');const t=g.querySelector('.nav-group-toggle');if(t)t.setAttribute('aria-expanded','true')}
@@ -646,9 +646,9 @@ function navigate(page){
   if(page==='settings')renderSettingsPage();renderAll();
 }
 function toggleNavGroup(name){
-  const group=document.querySelector('.main-nav [data-nav-group="'+name+'"]');if(!group)return;
+  const group=document.querySelector('.sidebar [data-nav-group="'+name+'"]');if(!group)return;
   const opening=!group.classList.contains('is-open');
-  document.querySelectorAll('.main-nav .nav-group').forEach(g=>{g.classList.remove('is-open');const t=g.querySelector('.nav-group-toggle');if(t)t.setAttribute('aria-expanded','false')});
+  document.querySelectorAll('.sidebar .nav-group').forEach(g=>{g.classList.remove('is-open');const t=g.querySelector('.nav-group-toggle');if(t)t.setAttribute('aria-expanded','false')});
   if(opening){group.classList.add('is-open');const t=group.querySelector('.nav-group-toggle');if(t)t.setAttribute('aria-expanded','true')}
 }
 function toggleFinanceNav(){toggleNavGroup('finance')}
