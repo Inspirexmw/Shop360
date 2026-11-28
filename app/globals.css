@@ -2200,31 +2200,3 @@ html body .acc-check input[type=checkbox]{display:inline-block;width:16px!import
 
 /* Icon-only action buttons: square, centred */
 .btn.icon-only,.tiny-btn.icon-only{width:36px;min-width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
-
-
-/* Shop360 geometry refinement — match the restrained Sales & Orders panel radius.
-   Keep this scoped to the dashboard, large page heroes and supplier/order cards;
-   other workspace surfaces retain their existing geometry. */
-#page-dashboard .stat,
-#page-dashboard .dashboard-panel,
-#page-dashboard .dashboard-activity {
-  border-radius: 12px !important;
-}
-
-#page-dashboard .dashboard-panel,
-#page-dashboard .dashboard-activity {
-  overflow: hidden;
-}
-
-.inventory-hero,
-#page-pos .pos-hero,
-#page-finance .finance-hero,
-.finance-hero {
-  border-radius: 16px !important;
-}
-
-.supplier-card,
-.vendor-card,
-.order-card {
-  border-radius: 12px !important;
-}
