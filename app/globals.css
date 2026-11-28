@@ -3556,3 +3556,22 @@ html body .inventory-hero {
     transform: rotate(180deg);
   }
 }
+
+/* Dark theme: remove decorative active-navigation and dashboard panel edge accents.
+   Preserve the Stock Health percentage meter and all other dashboard styling. */
+:root[data-theme="dark"] body .sidebar .nav button.active,
+:root[data-theme="dark"] body .sidebar .nav-subnav button.active{
+  box-shadow:none!important;
+  border-right:0!important;
+}
+:root[data-theme="dark"] body .sidebar .nav button.active::before,
+:root[data-theme="dark"] body .sidebar .nav button.active::after,
+:root[data-theme="dark"] body .sidebar .nav-subnav button.active::before,
+:root[data-theme="dark"] body .sidebar .nav-subnav button.active::after{
+  content:none!important;
+  display:none!important;
+}
+:root[data-theme="dark"] body #page-dashboard .sales-panel,
+:root[data-theme="dark"] body #page-dashboard .stock-panel{
+  border-top:0!important;
+}
