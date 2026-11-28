@@ -74,7 +74,7 @@
   <div class="pos-layout">
     <div class="panel pos-catalog">
       <div class="pos-section-head"><div><div class="eyebrow">PRODUCTS</div><h2>Build your sale</h2><p>Search your catalogue, choose a variant and add it to the cart.</p></div><div class="pos-catalog-count" id="posResultCount">Products</div></div>
-      <div class="pos-search-wrap"><span>⌕</span><input class="search pos-search" id="posSearch" placeholder="Search product name, brand or SKU…" inputmode="search" autocomplete="off" oninput="renderPosProducts()"><kbd>/</kbd></div>
+      <div class="pos-search-wrap"><span>⌕</span><input class="search pos-search" id="posSearch" placeholder="Search product, brand, SKU or barcode…" inputmode="search" autocomplete="off" oninput="renderPosProducts()"><button type="button" class="tiny-btn" onclick="openBarcodeScanner('posSearch')" aria-label="Scan barcode">▣ Scan</button><kbd>/</kbd></div>
       <input type="hidden" id="posLocation" value="Shop">
       <div class="pos-catalog-tools"><div class="pos-category-chips" id="posCategoryChips"></div></div>
       <div class="pos-products" id="posProducts"></div>
@@ -111,7 +111,7 @@
   <div class="inventory-stats" id="inventoryStats"></div>
   <div class="inventory-insight-grid" id="inventoryInsights"></div>
   <div class="inventory-catalogue-head"><div><div class="eyebrow">YOUR ASSORTMENT</div><h2>Product catalogue</h2><p id="inventoryCount">Browse and manage your products.</p></div><div class="inventory-head-actions"><button class="btn secondary" onclick="openImport()">⇪ Import products</button><button class="btn secondary" onclick="exportCSV()">↓ Export</button></div></div>
-  <div class="inventory-catalogue-tools"><div class="inventory-search-wrap"><span>⌕</span><input id="inventorySearch" class="search" placeholder="Search by product, brand or SKU…" oninput="renderInventory()"></div><select id="inventoryCategory" class="filter" onchange="renderInventory()"><option value="all">All categories</option></select><select id="inventoryStock" class="filter" onchange="renderInventory()"><option value="all">Any stock status</option><option value="low">Low stock</option><option value="out">Out of stock</option></select></div>
+  <div class="inventory-catalogue-tools"><div class="inventory-search-wrap"><span>⌕</span><input id="inventorySearch" class="search" placeholder="Search product, brand, SKU or barcode…" oninput="renderInventory()"><button type="button" class="tiny-btn" onclick="openBarcodeScanner('inventorySearch')" aria-label="Scan barcode">▣ Scan</button></div><select id="inventoryCategory" class="filter" onchange="renderInventory()"><option value="all">All categories</option></select><select id="inventoryStock" class="filter" onchange="renderInventory()"><option value="all">Any stock status</option><option value="low">Low stock</option><option value="out">Out of stock</option></select></div>
   <div class="inventory-category-chips" id="inventoryCategoryChips"></div>
   <div class="inventory-product-grid" id="inventoryProductGrid"></div>
 </section>
