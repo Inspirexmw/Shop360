@@ -3518,3 +3518,24 @@ html body #page-dashboard .stock-panel{
 :root[data-theme="dark"] body #page-inventory .inventory-catalogue-tools .scan-btn:hover{background:#1F01B9!important;border-color:#1F01B9!important;color:#ffffff!important}
 :root[data-theme="dark"] body .pos-workflow>div>span{background:#1c1c1c!important;color:#9a9a9a!important}
 :root[data-theme="dark"] body .pos-safe-note span{color:#9a9a9a!important}
+
+/* Corner-radius refinement: align oversized dashboard, supplier and hero surfaces
+   with the balanced Sales & Orders panel treatment. Keep other pages unchanged. */
+html body #page-dashboard .stat {
+  border-radius: 12px !important;
+}
+html body #page-dashboard .dashboard-panel,
+html body #page-dashboard .dashboard-activity {
+  border-radius: 14px !important;
+}
+html body #page-dashboard .dash-duo-card {
+  border-radius: 14px !important;
+}
+html body #page-suppliers .stat {
+  border-radius: 12px !important;
+}
+html body .pos-hero,
+html body .finance-hero,
+html body .inventory-hero {
+  border-radius: 14px !important;
+}
