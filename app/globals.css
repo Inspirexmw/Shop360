@@ -3488,3 +3488,33 @@ html body #page-dashboard .stock-panel{
 :root[data-theme="dark"] body .cb-warn{color:#ffc46b!important}
 :root[data-theme="dark"] body .sz-title{color:#99CE00!important}
 :root[data-theme="dark"] body .cbx-opt.on{color:#c6ee66!important}
+
+/* ---- Search fields with an inline scan button -------------------------- */
+/* The inventory wrapper used to be an unlaid-out block: the text input took
+   the full width and the scan button dropped underneath it, overlapping the
+   field. Lay it out as one flex field like the POS search, and give the scan
+   button a real icon button treatment. */
+.inventory-search-wrap{position:relative;display:flex;align-items:center;gap:8px;min-width:240px;height:46px;padding:0 6px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.inventory-search-wrap>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:18px;line-height:1;color:var(--muted);pointer-events:none}
+.inventory-search-wrap .search{flex:1 1 auto;min-width:0;width:auto;height:100%;margin:0;padding:0 0 0 31px!important;border:0!important;border-radius:0;background:transparent!important;background-color:transparent!important;box-shadow:none!important}
+.inventory-search-wrap .scan-btn{flex:none;margin-right:1px}
+.scan-btn{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px!important;padding:0 10px;border-radius:8px;font-size:10.5px;font-weight:750;letter-spacing:.1px}
+.scan-btn svg{width:15px;height:15px;flex:none;display:block}
+.pos-search-wrap .scan-btn{flex:none}
+:root[data-theme="dark"] body .inventory-search-wrap{background:#131313!important;border-color:#2a2a2a!important}
+:root[data-theme="dark"] body .inventory-search-wrap .search{background:transparent!important;background-color:transparent!important;border:0!important;box-shadow:none!important;color:var(--ink)!important}
+:root[data-theme="dark"] body .inventory-search-wrap>span{color:#7a7a7a!important}
+
+/* ---- POS: keep lime as a focal accent, not body text ------------------- */
+:root[data-theme="dark"] body #page-pos .pos-product-price{color:#ededed!important}
+:root[data-theme="dark"] body #page-pos .pos-product-stock{background:#1a1a1a!important;color:#a3a3a3!important;border:1px solid #2b2b2b!important}
+:root[data-theme="dark"] body #page-pos .pos-product-stock.out{background:rgba(255,154,168,.13)!important;color:#ff9aa8!important;border-color:rgba(255,154,168,.28)!important}
+:root[data-theme="dark"] body .pos-product .btn.soft{background:#161616!important;border:1px solid #2c2c2c!important;color:#ededed!important}
+:root[data-theme="dark"] body .pos-product .btn.soft:hover:not(:disabled){background:#1F01B9!important;border-color:#1F01B9!important;color:#ffffff!important}
+:root[data-theme="dark"] body .pos-product .btn.soft:disabled{background:#141414!important;border-color:#242424!important;color:#6b6b6b!important}
+:root[data-theme="dark"] body #page-pos :is(.pos-clear,.tiny-btn,.scan-btn){background:#151515!important;border:1px solid #2a2a2a!important;color:#d9d9d9!important}
+:root[data-theme="dark"] body #page-inventory .inventory-catalogue-tools .scan-btn{background:#1c1c1c!important;border:1px solid #333333!important;color:#e0e0e0!important}
+:root[data-theme="dark"] body #page-pos :is(.pos-clear,.tiny-btn,.scan-btn):hover,
+:root[data-theme="dark"] body #page-inventory .inventory-catalogue-tools .scan-btn:hover{background:#1F01B9!important;border-color:#1F01B9!important;color:#ffffff!important}
+:root[data-theme="dark"] body .pos-workflow>div>span{background:#1c1c1c!important;color:#9a9a9a!important}
+:root[data-theme="dark"] body .pos-safe-note span{color:#9a9a9a!important}
