@@ -3539,3 +3539,20 @@ html body .finance-hero,
 html body .inventory-hero {
   border-radius: 14px !important;
 }
+
+
+/* Finance navigation: expand on hover/focus on desktop; retain tap toggle on touch devices. */
+@media (hover: hover) and (pointer: fine) {
+  html body .sidebar .finance-nav-group:hover .nav-subnav,
+  html body .sidebar .finance-nav-group:focus-within .nav-subnav {
+    display: grid !important;
+    gap: 2px;
+  }
+  html body .sidebar .finance-nav-group:not(:hover):not(:focus-within) .nav-subnav {
+    display: none !important;
+  }
+  html body .sidebar .finance-nav-group:hover > .nav-group-toggle .nav-group-chevron,
+  html body .sidebar .finance-nav-group:focus-within > .nav-group-toggle .nav-group-chevron {
+    transform: rotate(180deg);
+  }
+}
