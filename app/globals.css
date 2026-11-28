@@ -3221,3 +3221,22 @@ html body .shop360-header .main-nav .nav-group-toggle:after{display:none!importa
   html body #page-dashboard #salesSummary{display:none!important;}
   html body #page-dashboard .stock-panel{grid-column:auto!important;}
 }
+
+
+/* Remove coloured navigation edge indicators and dashboard panel accent rules. */
+html body .sidebar .nav button.active,
+html body .sidebar .nav-subnav button.active{
+  box-shadow:none!important;
+  border-right:0!important;
+}
+html body .sidebar .nav button.active::before,
+html body .sidebar .nav button.active::after,
+html body .sidebar .nav-subnav button.active::before,
+html body .sidebar .nav-subnav button.active::after{
+  content:none!important;
+  display:none!important;
+}
+html body #page-dashboard .sales-panel,
+html body #page-dashboard .stock-panel{
+  border-top:0!important;
+}
