@@ -3213,3 +3213,9 @@ html body .shop360-header .main-nav .nav-group-toggle:after{display:none!importa
   html body .main>.topbar .mobile-menu{display:none!important}
   html body .main>.content{padding:15px 12px calc(22px + env(safe-area-inset-bottom,0px))!important}
 }
+
+
+/* Dashboard layout correction: let Stock health use the full row beneath Sales overview and its summary metrics. */
+@media(min-width:1051px){
+  html body #page-dashboard .stock-panel{grid-column:1 / -1;}
+}
