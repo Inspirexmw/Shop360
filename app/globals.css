@@ -768,7 +768,7 @@ html body.sidebar-collapsed .sidebar .nav button,html body.sidebar-collapsed .si
  html body .topbar .crumb {display:block; font-size:10px;}
  html body .topbar .crumb .workspace-prefix {display:none;}
  html body .top-actions {gap:6px;}
- html body .top-actions .avatar,html body .top-actions > #headerUserInfo {display:none;}
+ html body .top-actions > #headerUserInfo {display:none;}
  html body .content {padding:22px 14px 38px !important;}
   html body .page-head,html body #page-dashboard .dashboard-head {flex-direction:column; align-items:stretch;}
  html body .page-head h1 {font-size:25px !important;}
@@ -1688,7 +1688,7 @@ html body .nav button.active{color:#fff!important}
   .topbar>div:first-child{min-width:0;gap:7px!important}
   .topbar .crumb{display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
   .top-actions{gap:7px!important;min-width:0}
-  .top-actions .avatar,.top-actions>#headerUserInfo{display:none!important}
+  .top-actions>#headerUserInfo{display:none!important}
   .top-actions .select-location{max-width:112px!important;min-width:0!important;font-size:11px!important}
   .content{padding:15px 12px calc(22px + env(safe-area-inset-bottom,0px))!important;min-width:0!important}
   .page-head{gap:10px!important;margin-bottom:14px!important;align-items:flex-start!important}
@@ -3164,7 +3164,6 @@ html body .shop360-header .main-nav .nav-group-toggle:after{display:none!importa
   html body .main>.topbar .crumb{display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px!important}
   html body .main>.topbar .header-business{display:none!important}
   html body .main>.topbar .top-actions{gap:6px!important}
-  html body .main>.topbar .top-actions .avatar,
   html body .main>.topbar .top-actions>#headerUserInfo{display:none!important}
   html body .main>.topbar .mobile-menu{display:none!important}
   html body .main>.content{padding:15px 12px calc(22px + env(safe-area-inset-bottom,0px))!important}
@@ -3592,3 +3591,20 @@ html body .topbar{z-index:200!important}
 
 /* POS: checkout dock must not sit over an open modal (e.g. Add customer from checkout) */
 body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important}
+
+
+/* Final mobile header override: keep the account/profile button visible beside notifications. */
+@media(max-width:720px){
+  html body .main>.topbar .top-actions>#headerAvatar{
+    display:inline-flex!important;
+    visibility:visible!important;
+    opacity:1!important;
+    flex:0 0 36px!important;
+    width:36px!important;
+    min-width:36px!important;
+    height:36px!important;
+    margin:0!important;
+    position:relative!important;
+    z-index:2!important;
+  }
+}
