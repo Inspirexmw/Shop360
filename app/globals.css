@@ -3589,3 +3589,6 @@ html body .sidebar .logo img{width:100%!important;height:100%!important;object-f
   html body #page-dashboard .dash-actions .header-search-toggle svg{stroke:currentColor}
 }
 html body .topbar{z-index:200!important}
+
+/* POS: checkout dock must not sit over an open modal (e.g. Add customer from checkout) */
+body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important}
