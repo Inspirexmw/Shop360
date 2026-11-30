@@ -3608,3 +3608,16 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
     z-index:2!important;
   }
 }
+
+
+/* Mobile Sales Overview: compact, non-overlapping values; full amounts remain on desktop and in bar tooltips. */
+#page-dashboard .bar-value-mobile{display:none}
+@media(max-width:720px){
+  #page-dashboard .bars{gap:5px!important;grid-template-columns:repeat(7,minmax(0,1fr));}
+  #page-dashboard .bar-col{min-width:0;gap:5px!important;}
+  #page-dashboard .bar-value{display:none!important}
+  #page-dashboard .bar-value-mobile{display:block;font-size:9px;line-height:1.1;font-weight:750;white-space:nowrap;text-align:center;letter-spacing:-.25px;color:var(--muted);font-variant-numeric:tabular-nums}
+}
+.pos-change-credit-option{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:11px;line-height:1.4;font-weight:650;cursor:pointer}
+.pos-change-credit-option input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:var(--brand)}
+.pos-change-credit-hint{display:block;margin-top:7px;font-size:10px}
