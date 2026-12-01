@@ -3676,3 +3676,19 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 :root[data-theme="dark"] body .barcode-table tbody tr:hover{background:#171717!important}
 @media(max-width:850px){.barcode-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.barcode-page-head{align-items:flex-start!important}.barcode-page-actions{justify-content:flex-start}}
 @media(max-width:600px){.barcode-page-actions{width:100%}.barcode-page-actions .btn{flex:1 1 auto}.barcode-toolbar{align-items:stretch}.barcode-search-wrap{flex-basis:100%;min-width:100%}.barcode-toolbar select{flex:1 1 calc(50% - 6px);min-width:0;max-width:none}.barcode-selection-bar{align-items:flex-start;flex-direction:column}.barcode-selection-bar>div:last-child{width:100%}.barcode-selection-bar .btn{flex:1}.barcode-page-note{flex-direction:column;gap:4px}}
+
+
+/* Stage 3 — configurable barcode label printing */
+.barcode-print-settings{margin:0 0 18px;padding:18px}
+.barcode-settings-grid{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:12px;margin-top:14px}
+.barcode-settings-grid .field{margin:0;min-width:0}
+.barcode-settings-grid .field span{display:block;font-size:10px;font-weight:750;color:var(--muted);margin-bottom:6px}
+.barcode-settings-grid input,.barcode-settings-grid select{width:100%;min-width:0}
+.barcode-settings-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:12px}
+.barcode-preview-wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.barcode-preview-wrap>div:first-child{display:flex;flex-direction:column;gap:4px}.barcode-preview-wrap small{font-size:10px;color:var(--muted)}
+.barcode-preview{border:1px dashed var(--line);border-radius:6px;background:#fff;color:#111;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-around;gap:4px;text-align:center;overflow:hidden}
+.barcode-preview strong{font-size:11px}.barcode-preview>span{font-size:8px;font-weight:700;letter-spacing:1px}.barcode-preview>small{font-size:8px;color:#444}
+.barcode-preview-bars{width:85%;height:22px;background:repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 4px,#111 4px 5px,transparent 5px 8px)}
+@media(max-width:900px){.barcode-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.barcode-settings-grid{grid-template-columns:1fr 1fr}.barcode-print-settings{padding:13px}.barcode-preview-wrap{align-items:flex-start}}
