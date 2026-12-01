@@ -647,9 +647,9 @@ function navigate(page){
   });
   document.querySelectorAll('.mobile-bottom-nav [data-mobile-page]').forEach(b=>b.classList.toggle('is-active',b.dataset.mobilePage===page));
   toggleMobileMore(false);
-  const names={dashboard:'Dashboard',pos:'Point of Sale',inventory:'Inventory',sales:'Sales & orders',receiving:'Stock log',transfers:'Stock transfers',reports:'Reports',daily:'Daily report',team:'Team & access',audit:'Audit trail',customers:'Customers',layaway:'Lay-by',orders:'Stock orders',suppliers:'Suppliers',finance:'Finance',settings:'Settings',account:'My Account'};
+  const names={dashboard:'Dashboard',pos:'Point of Sale',inventory:'Inventory',barcodes:'Barcode management',sales:'Sales & orders',receiving:'Stock log',transfers:'Stock transfers',reports:'Reports',daily:'Daily report',team:'Team & access',audit:'Audit trail',customers:'Customers',layaway:'Lay-by',orders:'Stock orders',suppliers:'Suppliers',finance:'Finance',settings:'Settings',account:'My Account'};
   const crumb=document.getElementById('crumb');if(crumb)crumb.textContent=names[page]||page;
-  const pageRenders={dashboard:['renderDashboard'],pos:['renderPosProducts','renderPosCart'],inventory:['renderInventory'],sales:['renderSales'],receiving:['renderReceiving'],reports:['renderReports','renderPeriodReport'],daily:['renderDaily'],customers:['renderCustomers'],layaway:['renderLayaway'],orders:['renderOrders'],suppliers:['renderSuppliers'],finance:['renderFinance'],settings:['renderSettingsPage']};
+  const pageRenders={dashboard:['renderDashboard'],pos:['renderPosProducts','renderPosCart'],inventory:['renderInventory'],barcodes:['renderBarcodeManagement'],sales:['renderSales'],receiving:['renderReceiving'],reports:['renderReports','renderPeriodReport'],daily:['renderDaily'],customers:['renderCustomers'],layaway:['renderLayaway'],orders:['renderOrders'],suppliers:['renderSuppliers'],finance:['renderFinance'],settings:['renderSettingsPage']};
   // Full re-render only when state changed since the last render; otherwise render just the page being opened.
   if(window._renderDirty&&pageRenders[page]){window._renderDirty=false;renderAll();return}
   syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderNotif();
@@ -753,7 +753,7 @@ function renderInventoryAudit(force){const el=document.getElementById('inventory
 function printInventoryAudit(mode){pdfInventoryRun(mode||'print')}
 function downloadInventoryAudit(){pdfInventoryRun('download')}
 function exportInventoryAudit(){const rows=[['Date','Reference','Product','Variant','Movement','Quantity','Batch/source','Unit cost MWK','Responsible user'],...inventoryMovementRows().map(x=>[x.date,x.ref,x.product,x.variant,x.type,x.qty,x.batch,x.cost,x.user])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='shop360-inventory-movement-report.csv';a.click();URL.revokeObjectURL(a.href);toast('Inventory movement report exported.')}
-function renderAll(){window._renderDirty=false;syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderDashboard();renderPosProducts();renderPosCart();renderInventory();renderSales();renderReceiving();renderReports();renderInventoryAudit(true);renderDaily();renderCustomers();renderLayaway();renderOrders();renderSuppliers();renderFinance();renderPeriodReport();renderNotif();applyBrand()}
+function renderAll(){window._renderDirty=false;syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderDashboard();renderPosProducts();renderPosCart();renderInventory();renderBarcodeManagement();renderSales();renderReceiving();renderReports();renderInventoryAudit(true);renderDaily();renderCustomers();renderLayaway();renderOrders();renderSuppliers();renderFinance();renderPeriodReport();renderNotif();applyBrand()}
 function openModal(type){modalType=type;let title='',body='';if(type==='product'){title='Add opening stock';body=addItemHTML();setTimeout(aiInit,0)}
 if(type==='receive'){title='Stock adjustment';body=`<form id="recordForm" onsubmit="saveAdjust(event)"><div class="form-note"><b>Add pairs</b> puts stock back or in as a new batch (blank cost = current cost). <b>Remove pairs</b> takes stock out, oldest batch first. Use it for returns, count corrections, damaged, lost pairs and small local top-ups. It is not a sale and it is always logged. Ordered deliveries are received from the order itself.</div><div class="form-grid" style="margin-top:8px"><div class="field"><label>SHOE MODEL</label><select name="productId" required onchange="fillVariants(this.value,'receiveVariant')">${productOptions()}</select></div><div class="field"><label>COLOUR & SIZE</label><select name="sku" id="receiveVariant" required>${variantOptions(state.products[0])}</select></div><div class="field"><label>ADJUSTMENT</label><select name="dir"><option value="add">Add pairs</option><option value="remove">Remove pairs</option></select></div><div class="field"><label>REASON</label><select name="reason"><option>Customer return</option><option>Count correction</option><option>Local top-up</option><option>Damaged or lost</option>${FEATURES.expiry?'<option>Expired</option>':''}<option>Other</option></select></div><div class="field"><label>PAIRS</label><input name="qty" type="number" min="1" required value="1"></div><div class="field"><label>COST PER PAIR (K, when adding)</label><input name="cost" type="number" min="0" placeholder="Blank = current cost"></div><div class="field" id="adjExp"><label>EXPIRY DATE (REQUIRED FOR TRACKED ITEMS)</label><input name="expiry" type="date"></div><div class="field" id="adjLot"><label>BATCH / LOT (OPTIONAL)</label><input name="lot"></div><div class="field"><label>NOTE OR SUPPLIER (OPTIONAL)</label><input name="supplier"></div></div><div class="form-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancel</button><button class="btn primary">Confirm adjustment</button></div></form>`;setTimeout(adjExpiry,0)}
 document.getElementById('modalTitle').textContent=title;document.getElementById('modalBody').innerHTML=body;document.getElementById('modalBackdrop').classList.add('show');}
@@ -816,6 +816,59 @@ function migratePermanentShop360Barcodes(){
 function findBarcodeOwner(value,excludeProductId,excludeSku){const code=normalizeBarcode(value);if(!code)return null;for(const p of state.products)for(const v of (p.variants||[])){if(p.id===Number(excludeProductId)&&v.sku===excludeSku)continue;if(normalizeBarcode(v.barcode)===code)return{product:p,variant:v}}return null}
 function barcodeCheckDigit(value){const digits=String(value).replace(/\D/g,'').padStart(12,'0').slice(-12);let sum=0;for(let i=0;i<12;i++)sum+=Number(digits[i])*(i%2===0?1:3);return String((10-(sum%10))%10)}
 function generateVariantBarcode(productId,sku){const p=productById(productId),v=variantBySku(p,sku);if(!p||!v)return'';if(!normalizeBarcode(v.barcode))ensureMissingVariantBarcodes();return v.barcode||''}
+
+
+// Dedicated catalogue-wide barcode management. Selection is kept in memory while filters change.
+const barcodeCatalogueSelection=new Set();
+function barcodeRowKey(productId,sku){return String(productId)+'::'+String(sku)}
+function barcodeCatalogueRecords(){
+  return (state.products||[]).flatMap(p=>(p.variants||[]).map(v=>({product:p,variant:v,key:barcodeRowKey(p.id,v.sku)})));
+}
+function renderBarcodeManagement(){
+  const rowsEl=document.getElementById('barcodeCatalogueRows');if(!rowsEl)return;
+  const all=barcodeCatalogueRecords(),assigned=all.filter(x=>normalizeBarcode(x.variant.barcode)).length,missing=all.length-assigned;
+  const summary=document.getElementById('barcodeSummary');
+  if(summary)summary.innerHTML='<div class="barcode-stat"><span>Product lines</span><b>'+fmtQty(state.products.length)+'</b></div><div class="barcode-stat"><span>Product variations</span><b>'+fmtQty(all.length)+'</b></div><div class="barcode-stat"><span>Barcodes assigned</span><b>'+fmtQty(assigned)+'</b></div><div class="barcode-stat"><span>Missing barcodes</span><b>'+fmtQty(missing)+'</b></div>';
+  const catEl=document.getElementById('barcodeCategoryFilter'),selectedCat=catEl?.value||'all',categories=[...new Set((state.products||[]).map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  if(catEl){const current=selectedCat;catEl.innerHTML='<option value="all">All categories</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');catEl.value=categories.includes(current)?current:'all'}
+  const q=(document.getElementById('barcodeCatalogueSearch')?.value||'').trim().toLowerCase(),status=document.getElementById('barcodeStatusFilter')?.value||'all',stock=document.getElementById('barcodeStockFilter')?.value||'all',cat=catEl?.value||'all';
+  const filtered=all.filter(({product:p,variant:v})=>{
+    const text=[productTitle(p),p.name,p.brand,p.model,p.sub,p.category,v.sku,v.color,v.size,v.barcode].filter(Boolean).join(' ').toLowerCase(),qty=Number(v.shop)||0;
+    return (!q||text.includes(q))&&(cat==='all'||p.category===cat)&&(status==='all'||(status==='assigned'?!!normalizeBarcode(v.barcode):!normalizeBarcode(v.barcode)))&&(stock==='all'||(stock==='in'?qty>0:qty<=0));
+  });
+  rowsEl.innerHTML=filtered.map(({product:p,variant:v,key})=>{
+    const qty=Math.max(0,Number(v.shop)||0),has=!!normalizeBarcode(v.barcode);
+    return '<tr><td><input type="checkbox" class="barcode-row-check" data-key="'+esc(key)+'" '+(barcodeCatalogueSelection.has(key)?'checked':'')+' '+(!has?'disabled':'')+' aria-label="Select '+esc(productTitle(p)+' '+(v.color||'')+' '+(v.size??''))+'"></td><td><div class="barcode-product-cell"><b>'+esc(productTitle(p))+'</b><small>'+esc([prodSub(p),p.category].filter(Boolean).join(' · ')||'Uncategorised')+'</small></div></td><td><b>'+esc([v.color||'Variant',v.size??''].filter(Boolean).join(' · '))+'</b><small class="barcode-sku">SKU '+esc(v.sku||'—')+'</small></td><td><span class="barcode-stock '+(qty>0?'':'is-zero')+'">'+fmtQty(qty)+'</span></td><td>'+(has?'<code class="barcode-code">'+esc(v.barcode)+'</code>':'<span class="barcode-missing">Not assigned</span>')+'</td><td><input class="barcode-label-qty" data-key="'+esc(key)+'" type="number" min="1" max="500" value="'+Math.max(1,qty)+'" '+(!has?'disabled':'')+' aria-label="Label quantity for '+esc(productTitle(p))+'"></td></tr>';
+  }).join('')||'<tr><td colspan="6"><div class="barcode-empty"><b>No matching variations</b><span>Try changing the search or filters.</span></div></td></tr>';
+  const selected=barcodeCatalogueSelection.size,action=document.getElementById('barcodeSelectedActionCount'),count=document.getElementById('barcodeSelectionCount'),foot=document.getElementById('barcodeCatalogueFooter');
+  if(action)action.textContent='('+selected+')';if(count)count.textContent=selected+' variation'+(selected===1?'':'s')+' selected';if(foot)foot.textContent='Showing '+filtered.length+' of '+all.length+' variations · '+selected+' selected';
+  rowsEl.querySelectorAll('.barcode-row-check').forEach(el=>el.addEventListener('change',()=>{if(el.checked)barcodeCatalogueSelection.add(el.dataset.key);else barcodeCatalogueSelection.delete(el.dataset.key);const n=document.getElementById('barcodeSelectedActionCount'),c=document.getElementById('barcodeSelectionCount');if(n)n.textContent='('+barcodeCatalogueSelection.size+')';if(c)c.textContent=barcodeCatalogueSelection.size+' variation'+(barcodeCatalogueSelection.size===1?'':'s')+' selected'}));
+}
+function selectVisibleBarcodeRows(select){
+  document.querySelectorAll('#barcodeCatalogueRows .barcode-row-check:not(:disabled)').forEach(el=>{el.checked=!!select;if(select)barcodeCatalogueSelection.add(el.dataset.key);else barcodeCatalogueSelection.delete(el.dataset.key)});
+  const n=document.getElementById('barcodeSelectedActionCount'),c=document.getElementById('barcodeSelectionCount');if(n)n.textContent='('+barcodeCatalogueSelection.size+')';if(c)c.textContent=barcodeCatalogueSelection.size+' variation'+(barcodeCatalogueSelection.size===1?'':'s')+' selected';
+}
+function generateMissingCatalogueBarcodes(){
+  const added=ensureMissingVariantBarcodes();if(added){persist();toast(added+' missing barcode'+(added===1?' was':'s were')+' generated and saved.')}else toast('All product variations already have permanent barcodes.');renderBarcodeManagement();
+}
+async function printBarcodeCatalogueSelection(){
+  const chosen=barcodeCatalogueRecords().filter(x=>barcodeCatalogueSelection.has(x.key)&&normalizeBarcode(x.variant.barcode));
+  if(!chosen.length){toast('Select at least one variation with a saved barcode.');return}
+  const win=window.open('','_blank','width=900,height=700');
+  if(!win){toast('Allow pop-ups to print barcode labels.');return}
+  const quantities=chosen.map(x=>{const input=document.querySelector('.barcode-label-qty[data-key="'+CSS.escape(x.key)+'"]');return Math.max(1,Math.min(500,Math.round(Number(input?.value)||1)))});
+  const labels=[];chosen.forEach((x,index)=>{for(let n=0;n<quantities[index];n++)labels.push({product:x.product,variant:x.variant})});
+  const labelHtml=labels.map((x,i)=>'<div class="barcode-label"><div class="barcode-label-name">'+esc(productTitle(x.product))+'</div><div class="barcode-label-variant">'+esc([x.variant.color||'',x.variant.size??''].filter(Boolean).join(' · '))+'</div><div class="barcode-label-price">'+esc(money(x.product.price))+'</div><svg id="shop360CatalogueLabel_'+i+'"></svg><div class="barcode-label-code">'+esc(x.variant.barcode)+'</div></div>').join('');
+  const doc='<!doctype html><html><head><meta charset="utf-8"><title>Shop360 barcode labels</title><style>@page{size:A4 portrait;margin:8mm}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:Arial,sans-serif;color:#111}.barcode-label-sheet{display:grid;grid-template-columns:repeat(3,50mm);gap:2.5mm;justify-content:center;align-content:start}.barcode-label{width:50mm;height:27mm;border:1px dashed #aaa;padding:1.5mm 2mm;text-align:center;overflow:hidden;break-inside:avoid;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:space-between;align-items:center}.barcode-label-name{width:100%;font-size:8pt;line-height:3mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-label-variant{width:100%;font-size:7pt;line-height:2.5mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-label-price{font-size:8pt;line-height:3mm;font-weight:700}.barcode-label svg{display:block;width:100%;height:7mm;max-height:7mm;overflow:visible}.barcode-label-code{width:100%;font-size:6pt;line-height:2.5mm;letter-spacing:.4px;white-space:nowrap;overflow:hidden}</style></head><body><div class="barcode-label-sheet">'+labelHtml+'</div></body></html>';
+  win.document.open();win.document.write(doc);win.document.close();
+  const ready=await loadBarcodeLabelLibrary();
+  if(ready&&win.JsBarcode===undefined){
+    await new Promise(resolve=>{const sc=win.document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js';sc.onload=resolve;sc.onerror=resolve;win.document.head.appendChild(sc)});
+  }
+  labels.forEach((x,i)=>{const svg=win.document.getElementById('shop360CatalogueLabel_'+i);if(!svg)return;try{if(win.JsBarcode)win.JsBarcode(svg,x.variant.barcode,{format:'CODE128',displayValue:false,margin:0,height:24,width:1.2});else svg.outerHTML='<div style="font-size:6pt;padding:2px">'+esc(x.variant.barcode)+'</div>'}catch(e){svg.outerHTML='<div style="font-size:6pt;padding:2px">'+esc(x.variant.barcode)+'</div>'}});
+  if(!ready)toast('Barcode drawing library unavailable; labels will include readable barcode numbers only.');
+  win.focus();setTimeout(()=>{win.print();setTimeout(()=>win.close(),1200)},250);
+}
 
 function openBarcodeManager(productId){
   const p=productById(productId);if(!p)return;
