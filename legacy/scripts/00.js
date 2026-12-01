@@ -798,11 +798,11 @@ function migratePermanentShop360Barcodes(){
   const previous=[],previousBackup=state.barcodeMigrationBackup;
   try{
     const used=new Set(),variants=[];
-    (state.products||[]).forEach(p=>(p.variants||[]).forEach(v=>{previous.push([v,v.barcode]);variants.push(v)}));
+    (state.products||[]).forEach(p=>(p.variants||[]).forEach(v=>{previous.push([v,v.barcode,p.id]);variants.push(v)}));
     variants.forEach(v=>{v.barcode=createShop360Barcode(used)});
     const codes=variants.map(v=>normalizeBarcode(v.barcode));
     if(codes.some(code=>!code)||new Set(codes).size!==variants.length)throw new Error('Barcode migration verification failed: blank or duplicate code detected.');
-    state.barcodeMigrationBackup={version:1,createdAt:new Date().toISOString(),entries:previous.map(([v,barcode])=>({productId:v.productId||null,sku:v.sku||'',barcode:barcode||''}))};
+    state.barcodeMigrationBackup={version:1,createdAt:new Date().toISOString(),entries:previous.map(([v,barcode,productId])=>({productId:productId||null,sku:v.sku||'',barcode:barcode||''}))};
     state.migrations.push(SHOP360_BARCODE_MIGRATION);
     return true;
   }catch(error){
