@@ -3621,3 +3621,58 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 .pos-change-credit-option{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:11px;line-height:1.4;font-weight:650;cursor:pointer}
 .pos-change-credit-option input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:var(--brand)}
 .pos-change-credit-hint{display:block;margin-top:7px;font-size:10px}
+
+/* ---- Dedicated Barcode Management ------------------------------------- */
+.barcode-page-head{align-items:flex-end!important;gap:18px}
+.barcode-page-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.barcode-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.barcode-stat{padding:15px 17px;border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;flex-direction:column;gap:6px;min-width:0}
+.barcode-stat span{font-size:11px;color:var(--muted);font-weight:650}
+.barcode-stat b{font-size:23px;letter-spacing:-.7px;color:var(--ink);font-variant-numeric:tabular-nums}
+.barcode-catalogue-panel{padding:0;overflow:hidden}
+.barcode-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:15px;border-bottom:1px solid var(--line)}
+.barcode-search-wrap{display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:220px;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--muted)}
+.barcode-search-wrap>span{font-size:18px;line-height:1}
+.barcode-search-wrap input{width:100%;min-width:0;height:100%;padding:0;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;color:var(--ink)}
+.barcode-toolbar select{min-width:145px;max-width:190px;height:40px}
+.barcode-selection-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 16px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.barcode-selection-bar>div:first-child{display:flex;flex-direction:column;gap:3px}
+.barcode-selection-bar b{font-size:12px;color:var(--ink)}
+.barcode-selection-bar small{font-size:10px;color:var(--muted)}
+.barcode-selection-bar>div:last-child{display:flex;gap:7px;flex-wrap:wrap}
+.barcode-selection-bar .btn{padding:7px 10px;font-size:10px}
+.barcode-table-wrap{max-height:650px;overflow:auto}
+.barcode-table{width:100%;min-width:760px;border-collapse:collapse}
+.barcode-table th{position:sticky;top:0;z-index:1;background:var(--panel);font-size:10px;letter-spacing:.35px;text-transform:uppercase;color:var(--muted);text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);white-space:nowrap}
+.barcode-table td{padding:12px 13px;border-bottom:1px solid var(--line);font-size:11px;vertical-align:middle}
+.barcode-table tbody tr:last-child td{border-bottom:0}
+.barcode-table tbody tr:hover{background:var(--surface2)}
+.barcode-table input[type=checkbox]{width:16px;height:16px;accent-color:var(--brand);cursor:pointer}
+.barcode-product-cell{display:flex;flex-direction:column;gap:3px;min-width:150px}
+.barcode-product-cell b,.barcode-table td> b{font-size:11px;color:var(--ink)}
+.barcode-product-cell small,.barcode-sku{font-size:10px;color:var(--muted);display:block;margin-top:3px}
+.barcode-stock{display:inline-flex;min-width:30px;justify-content:center;padding:4px 8px;border-radius:20px;background:var(--surface2);color:var(--ink);font-weight:750;font-variant-numeric:tabular-nums}
+.barcode-stock.is-zero{color:#c56b6b;background:rgba(205,90,90,.1)}
+.barcode-code{font-size:10px;overflow-wrap:anywhere;color:var(--ink);background:var(--surface2);padding:5px 7px;border-radius:6px}
+.barcode-missing{font-size:10px;color:#b77932;font-weight:700}
+.barcode-label-qty{width:70px!important;min-width:60px!important;padding:7px 8px!important;text-align:center;font-size:11px!important}
+.barcode-empty{padding:35px 15px;display:flex;flex-direction:column;gap:5px;align-items:center;color:var(--muted)}
+.barcode-empty b{color:var(--ink)}
+.barcode-table-footer{padding:11px 15px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}
+.barcode-page-note{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);font-size:11px}
+.barcode-page-note b{white-space:nowrap;color:var(--ink)}
+.barcode-page-note span{color:var(--muted)}
+:root[data-theme="dark"] body .barcode-stat,
+:root[data-theme="dark"] body .barcode-catalogue-panel{background:#101010!important;border-color:#292929!important}
+:root[data-theme="dark"] body .barcode-toolbar,
+:root[data-theme="dark"] body .barcode-selection-bar,
+:root[data-theme="dark"] body .barcode-table td{border-color:#292929!important}
+:root[data-theme="dark"] body .barcode-selection-bar,
+:root[data-theme="dark"] body .barcode-search-wrap,
+:root[data-theme="dark"] body .barcode-code,
+:root[data-theme="dark"] body .barcode-stock,
+:root[data-theme="dark"] body .barcode-page-note{background:#171717!important;border-color:#303030!important}
+:root[data-theme="dark"] body .barcode-table th{background:#101010!important}
+:root[data-theme="dark"] body .barcode-table tbody tr:hover{background:#171717!important}
+@media(max-width:850px){.barcode-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.barcode-page-head{align-items:flex-start!important}.barcode-page-actions{justify-content:flex-start}}
+@media(max-width:600px){.barcode-page-actions{width:100%}.barcode-page-actions .btn{flex:1 1 auto}.barcode-toolbar{align-items:stretch}.barcode-search-wrap{flex-basis:100%;min-width:100%}.barcode-toolbar select{flex:1 1 calc(50% - 6px);min-width:0;max-width:none}.barcode-selection-bar{align-items:flex-start;flex-direction:column}.barcode-selection-bar>div:last-child{width:100%}.barcode-selection-bar .btn{flex:1}.barcode-page-note{flex-direction:column;gap:4px}}
