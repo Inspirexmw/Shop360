@@ -59,16 +59,19 @@
     ['receiving','Stock Log'],
     ['barcodes','Barcode Management']
   ];
+  const inventoryIcons={
+    'inventory:products':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>',
+    'orders':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v5h4M10 12h6M10 16h6"/></svg>',
+    'receiving':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>',
+    'barcodes':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14M6 5v14M9 5v14M13 5v14M15 5v14M19 5v14M21 5v14"/></svg>'
+  };
   inventoryPages.forEach(([key,label])=>{
-    const source=sidebar.querySelector('.nav-subnav button[data-page="'+key+'"]');
+    const source=sourceFor(key);
     if(!source) return;
     const button=document.createElement('button');
     button.type='button';
     button.className='mobile-inventory-option';
-    button.innerHTML='<span class="mobile-inventory-option-icon"></span><span class="mobile-inventory-option-copy"><b></b><small>Open section</small></span><span class="mobile-inventory-option-arrow" aria-hidden="true">→</span>';
-    const icon=source.querySelector('.ico svg') || source.querySelector('svg');
-    if(icon) button.querySelector('.mobile-inventory-option-icon').innerHTML=icon.outerHTML;
-    else button.querySelector('.mobile-inventory-option-icon').textContent='•';
+    button.innerHTML='<span class="mobile-inventory-option-icon">'+inventoryIcons[key]+'</span><span class="mobile-inventory-option-copy"><b></b><small>Open section</small></span><span class="mobile-inventory-option-arrow" aria-hidden="true">→</span>';
     button.querySelector('b').textContent=label;
     button.addEventListener('click',()=>{
       closeMobileInventoryMenu();
