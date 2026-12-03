@@ -760,9 +760,6 @@ html body.sidebar-collapsed .sidebar .nav button,html body.sidebar-collapsed .si
 @media(max-width:760px) {
  html body .app,html body.sidebar-collapsed .app {display:block;}
  html body .app aside.sidebar {display:none; position:fixed; inset:10px auto 10px 10px; top:10px; margin:0; width:min(280px,calc(100vw - 50px)); height:calc(100dvh - 20px); z-index:41;}
- html body.mobile-nav-open .app aside.sidebar {display:flex;}
- html body.mobile-nav-open {overflow:hidden;}
- html body.mobile-nav-open .mobile-scrim {display:block; position:fixed; inset:0; background:var(--overlay); z-index:40;}
  html body .mobile-menu {display:inline-flex;}
  html body .topbar {margin:10px 10px 0; top:10px; padding:0 12px; height:58px !important; gap:8px;}
  html body .topbar .crumb {display:block; font-size:10px;}
