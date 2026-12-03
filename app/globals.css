@@ -3741,3 +3741,38 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
   .mobile-inventory-option-icon{width:33px;height:33px}
   .mobile-inventory-option-copy b{font-size:11px}
 }
+
+
+/* Mobile Finance bottom sheet */
+.mobile-finance-overlay{display:none}
+@media(max-width:900px){
+  .mobile-finance-overlay{display:block;position:fixed;inset:0;z-index:1200;visibility:hidden;pointer-events:none}
+  .mobile-finance-overlay.show{visibility:visible;pointer-events:auto}
+  .mobile-finance-backdrop{position:absolute;inset:0;background:rgba(10,18,28,.48);opacity:0;transition:opacity .2s ease}
+  .mobile-finance-overlay.show .mobile-finance-backdrop{opacity:1}
+  .mobile-finance-sheet{position:absolute;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));margin:0 auto;width:min(100%,560px);padding:22px 18px 18px;background:var(--panel,#fff);color:var(--ink,#17212f);border:1px solid var(--line,#e7ebf1);border-radius:22px 22px 0 0;box-shadow:0 -14px 45px rgba(15,25,40,.18);transform:translateY(18px);opacity:0;transition:transform .22s ease,opacity .22s ease;outline:none}
+  .mobile-finance-overlay.show .mobile-finance-sheet{transform:translateY(0);opacity:1}
+  .mobile-finance-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:17px}
+  .mobile-finance-kicker{font-size:9px;letter-spacing:1.25px;font-weight:800;color:var(--brand);display:block;margin-bottom:4px}
+  .mobile-finance-sheet-head h2{font-size:21px;line-height:1.2;margin:0;letter-spacing:-.45px}
+  .mobile-finance-sheet-head p{font-size:12px;color:var(--muted);margin:4px 0 0}
+  .mobile-finance-close{width:34px;height:34px;flex:none;border-radius:11px;background:var(--bg,#f5f7fa);color:var(--muted);font-size:23px;line-height:1}
+  .mobile-finance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .mobile-finance-option{min-width:0;min-height:76px;display:flex;align-items:center;gap:11px;text-align:left;padding:13px 11px;border:1px solid var(--line);border-radius:14px;background:var(--bg,#f8fafc);color:var(--ink);transition:border-color .15s ease,background .15s ease,transform .15s ease}
+  .mobile-finance-option:active{transform:scale(.98)}
+  .mobile-finance-option:hover,.mobile-finance-option:focus-visible{border-color:var(--brand);background:var(--brand2);outline:none}
+  .mobile-finance-option-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--panel);color:var(--brand);border:1px solid var(--line)}
+  .mobile-finance-option-icon svg{width:19px;height:19px;display:block}
+  .mobile-finance-option-copy{display:grid;gap:3px;min-width:0}
+  .mobile-finance-option-copy b{font-size:12px;line-height:1.25}
+  .mobile-finance-option-copy small{font-size:10px;color:var(--muted)}
+  .mobile-finance-option-arrow{margin-left:auto;color:var(--muted);font-size:16px}
+}
+@media(max-width:380px){
+  .mobile-finance-sheet{padding:19px 13px 14px;bottom:calc(62px + env(safe-area-inset-bottom))}
+  .mobile-finance-grid{gap:8px}
+  .mobile-finance-option{min-height:70px;padding:10px 8px;gap:8px}
+  .mobile-finance-option-icon{width:33px;height:33px}
+  .mobile-finance-option-copy b{font-size:11px}
+}
+
