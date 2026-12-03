@@ -13,6 +13,7 @@
   ];
 
   function sourceFor(key){
+    if(key==='inventory') return sidebar.querySelector('.nav-group[data-nav-group="inventory"] > .nav-group-toggle');
     if(key==='settings') return sidebar.querySelector('.side-bottom button[onclick*="openSettings"]');
     if(key.startsWith('finance:')) return sidebar.querySelector('[data-page="finance"][data-fin-tab="'+key.split(':')[1]+'"]');
     return sidebar.querySelector('.nav button[data-page="'+key+'"]:not([data-fin-tab])');
