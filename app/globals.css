@@ -3709,3 +3709,27 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 .barcode-preview-bars{width:85%;height:22px;background:repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 4px,#111 4px 5px,transparent 5px 8px)}
 @media(max-width:900px){.barcode-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.barcode-settings-grid{grid-template-columns:1fr 1fr}.barcode-print-settings{padding:13px}.barcode-preview-wrap{align-items:flex-start}}
+
+
+/* Mobile Inventory drawer — final override for the legacy hidden-sidebar rule. */
+.mobile-scrim{display:none}
+@media(max-width:720px){
+  html body.mobile-nav-open .app aside.sidebar{
+    display:flex!important;
+    position:fixed!important;
+    inset:10px auto 10px 10px!important;
+    width:min(290px,calc(100vw - 40px))!important;
+    height:calc(100dvh - 20px)!important;
+    min-height:0!important;
+    max-height:calc(100dvh - 20px)!important;
+    overflow-y:auto!important;
+    z-index:1001!important;
+  }
+  html body.mobile-nav-open .mobile-scrim{
+    display:block!important;
+    position:fixed!important;
+    inset:0!important;
+    background:rgba(8,18,24,.48)!important;
+    z-index:1000!important;
+  }
+}
