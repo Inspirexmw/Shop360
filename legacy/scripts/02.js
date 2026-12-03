@@ -45,34 +45,47 @@
     }
   }
 
-  // Inventory in the mobile bottom bar opens the full Inventory menu instead
-  // of jumping straight to Products, so every inventory workflow is reachable.
+  // Inventory opens the complete sidebar menu on mobile.
+  const mobileScrim=document.createElement('div');
+  mobileScrim.className='mobile-scrim';
+  mobileScrim.setAttribute('aria-hidden','true');
+  document.body.appendChild(mobileScrim);
+
+  function closeMobileInventoryMenu(){
+    document.body.classList.remove('mobile-nav-open');
+  }
+
   function openMobileInventoryMenu(){
-    sidebar.style.display='flex';
-    sidebar.style.position='fixed';
-    sidebar.style.zIndex='1000';
-    sidebar.style.inset='0 auto 0 0';
-    sidebar.style.width='min(290px, 86vw)';
-    sidebar.style.minHeight='100vh';
+    if(document.body.classList.contains('mobile-nav-open')){
+      closeMobileInventoryMenu();
+      return;
+    }
+    document.body.classList.add('mobile-nav-open');
     const group=document.getElementById('inventoryNavGroup');
     if(group){
       group.classList.add('is-open');
       const toggle=group.querySelector('.nav-group-toggle');
       if(toggle) toggle.setAttribute('aria-expanded','true');
       const submenu=group.querySelector('.nav-subnav');
-      if(submenu) submenu.scrollIntoView({block:'nearest',behavior:'smooth'});
+      if(submenu) window.setTimeout(()=>submenu.scrollIntoView({block:'nearest',behavior:'smooth'}),80);
     }
   }
+
+  mobileScrim.addEventListener('click',closeMobileInventoryMenu);
 
   const inventorySubnav=document.getElementById('inventorySubnav');
   if(inventorySubnav){
     inventorySubnav.addEventListener('click',e=>{
       if(!e.target.closest('button')) return;
       if(window.matchMedia('(max-width: 900px)').matches){
-        window.setTimeout(()=>{ sidebar.style.display='none'; },120);
+        window.setTimeout(closeMobileInventoryMenu,120);
       }
     });
   }
+
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape') closeMobileInventoryMenu();
+  });
 
   // "Discard changes?" prompt.
   let discardCallback=null;
