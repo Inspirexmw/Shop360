@@ -7,14 +7,14 @@
   const items = [
     ['dashboard','Dashboard'],['pos','POS'],['inventory','Inventory'],['sales','Sales'],
     ['daily','Daily'],['suppliers','Suppliers'],
-    ['customers','Customers'],['layaway','Lay-by'],['finance:cash','Cashbook'],
-    ['finance:exp','Expenses'],['finance:rec','Reconcile'],['finance:xfer','Transfers'],
+    ['customers','Customers'],['layaway','Lay-by'],['finance','Finance'],
     ['reports','Reports'],['team','Team'],['audit','Audit'],['settings','Settings']
   ];
 
   function sourceFor(key){
     if(key==='inventory:products') return sidebar.querySelector('.nav-subnav button[data-page="inventory"]');
     if(key==='inventory') return sidebar.querySelector('.nav-group[data-nav-group="inventory"] > .nav-group-toggle');
+    if(key==='finance') return sidebar.querySelector('.finance-nav-group > .nav-group-toggle');
     if(key==='settings') return sidebar.querySelector('.side-bottom button[onclick*="openSettings"]');
     if(key.startsWith('finance:')) return sidebar.querySelector('[data-page="finance"][data-fin-tab="'+key.split(':')[1]+'"]');
     return sidebar.querySelector('.nav button[data-page="'+key+'"]:not([data-fin-tab])');
@@ -110,6 +110,66 @@
     }
   });
 
+  // Mobile Finance opens a focused bottom sheet with the existing Finance sections.
+  const financeMenu=document.createElement('div');
+  financeMenu.className='mobile-finance-overlay';
+  financeMenu.id='mobileFinanceMenu';
+  financeMenu.innerHTML='<div class="mobile-finance-backdrop" data-finance-close></div><section class="mobile-finance-sheet" role="dialog" aria-modal="true" aria-labelledby="mobileFinanceTitle" tabindex="-1"><div class="mobile-finance-sheet-head"><div><span class="mobile-finance-kicker">MONEY MANAGEMENT</span><h2 id="mobileFinanceTitle">Finance</h2><p>Choose a finance section</p></div><button type="button" class="mobile-finance-close" aria-label="Close Finance menu" data-finance-close>×</button></div><div class="mobile-finance-grid"></div></section>';
+  document.body.appendChild(financeMenu);
+  const financeGrid=financeMenu.querySelector('.mobile-finance-grid');
+  const financePages=[
+    ['finance:cash','Cashbook'],
+    ['finance:exp','Expenses'],
+    ['finance:rec','Reconciliation'],
+    ['finance:xfer','Account transfers']
+  ];
+  financePages.forEach(([key,label])=>{
+    const source=sourceFor(key);
+    if(!source) return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='mobile-finance-option';
+    const icon=source.querySelector('.subnav-ico svg') || source.querySelector('svg');
+    button.innerHTML='<span class="mobile-finance-option-icon"></span><span class="mobile-finance-option-copy"><b></b><small>Open section</small></span><span class="mobile-finance-option-arrow" aria-hidden="true">→</span>';
+    if(icon) button.querySelector('.mobile-finance-option-icon').innerHTML=icon.outerHTML;
+    button.querySelector('b').textContent=label;
+    button.addEventListener('click',()=>{
+      closeMobileFinanceMenu();
+      requestNavigate(key);
+    });
+    financeGrid.appendChild(button);
+  });
+
+  function closeMobileFinanceMenu(){
+    financeMenu.classList.remove('show');
+    const trigger=nav && nav.querySelector('[data-mobile-key="finance"]');
+    if(trigger) trigger.setAttribute('aria-expanded','false');
+  }
+
+  function openMobileFinanceMenu(){
+    if(!window.matchMedia('(max-width: 900px)').matches){
+      requestNavigate('finance:cash');
+      return;
+    }
+    const isOpen=financeMenu.classList.contains('show');
+    if(isOpen){ closeMobileFinanceMenu(); return; }
+    financeMenu.classList.add('show');
+    const trigger=nav && nav.querySelector('[data-mobile-key="finance"]');
+    if(trigger) trigger.setAttribute('aria-expanded','true');
+    window.requestAnimationFrame(()=>financeMenu.querySelector('.mobile-finance-sheet').focus());
+  }
+
+  financeMenu.addEventListener('click',e=>{
+    if(e.target.closest('[data-finance-close]')) closeMobileFinanceMenu();
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && financeMenu.classList.contains('show')){
+      closeMobileFinanceMenu();
+      const trigger=nav && nav.querySelector('[data-mobile-key="finance"]');
+      if(trigger) trigger.focus();
+    }
+  });
+
   // "Discard changes?" prompt.
   let discardCallback=null;
   const confirmBox=document.createElement('div');
@@ -156,6 +216,7 @@
     button.append(iconWrap,text);
     button.addEventListener('click',()=>{
       if(key==='inventory'){ openMobileInventoryMenu(); return; }
+      if(key==='finance'){ openMobileFinanceMenu(); return; }
       requestNavigate(key);
     });
     nav.appendChild(button);
@@ -171,7 +232,7 @@
       if(selected && selected.dataset.finTab) key='finance:'+selected.dataset.finTab;
       else key='finance:cash';
     }
-    nav.querySelectorAll('.mobile-nav-item').forEach(b=>b.classList.toggle('active',b.dataset.mobileKey===key));
+    nav.querySelectorAll('.mobile-nav-item').forEach(b=>b.classList.toggle('active',b.dataset.mobileKey===(key.startsWith('finance:')?'finance':key)));
   }
   new MutationObserver(syncActive).observe(sidebar,{subtree:true,attributes:true,attributeFilter:['class','aria-current','style']});
   syncActive();
