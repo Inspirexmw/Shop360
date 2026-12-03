@@ -3540,6 +3540,23 @@ html body .inventory-hero {
 }
 
 
+/* Inventory navigation uses the same expandable behaviour on desktop and touch devices. */
+.inventory-nav-group{margin:2px 0}
+@media (hover: hover) and (pointer: fine) {
+  html body .sidebar .inventory-nav-group:hover .nav-subnav,
+  html body .sidebar .inventory-nav-group:focus-within .nav-subnav {
+    display: grid !important;
+    gap: 2px;
+  }
+  html body .sidebar .inventory-nav-group:not(:hover):not(:focus-within) .nav-subnav {
+    display: none !important;
+  }
+  html body .sidebar .inventory-nav-group:hover > .nav-group-toggle .nav-group-chevron,
+  html body .sidebar .inventory-nav-group:focus-within > .nav-group-toggle .nav-group-chevron {
+    transform: rotate(180deg);
+  }
+}
+
 /* Finance navigation: expand on hover/focus on desktop; retain tap toggle on touch devices. */
 @media (hover: hover) and (pointer: fine) {
   html body .sidebar .finance-nav-group:hover .nav-subnav,
