@@ -44,6 +44,35 @@
     }
   }
 
+  // Inventory in the mobile bottom bar opens the full Inventory menu instead
+  // of jumping straight to Products, so every inventory workflow is reachable.
+  function openMobileInventoryMenu(){
+    sidebar.style.display='flex';
+    sidebar.style.position='fixed';
+    sidebar.style.zIndex='1000';
+    sidebar.style.inset='0 auto 0 0';
+    sidebar.style.width='min(290px, 86vw)';
+    sidebar.style.minHeight='100vh';
+    const group=document.getElementById('inventoryNavGroup');
+    if(group){
+      group.classList.add('is-open');
+      const toggle=group.querySelector('.nav-group-toggle');
+      if(toggle) toggle.setAttribute('aria-expanded','true');
+      const submenu=group.querySelector('.nav-subnav');
+      if(submenu) submenu.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
+  }
+
+  const inventorySubnav=document.getElementById('inventorySubnav');
+  if(inventorySubnav){
+    inventorySubnav.addEventListener('click',e=>{
+      if(!e.target.closest('button')) return;
+      if(window.matchMedia('(max-width: 900px)').matches){
+        window.setTimeout(()=>{ sidebar.style.display='none'; },120);
+      }
+    });
+  }
+
   // "Discard changes?" prompt.
   let discardCallback=null;
   const confirmBox=document.createElement('div');
@@ -88,7 +117,10 @@
     else iconWrap.innerHTML='<span class="mobile-nav-dot"></span>';
     const text=document.createElement('span'); text.className='mobile-nav-label'; text.textContent=label;
     button.append(iconWrap,text);
-    button.addEventListener('click',()=>requestNavigate(key));
+    button.addEventListener('click',()=>{
+      if(key==='inventory'){ openMobileInventoryMenu(); return; }
+      requestNavigate(key);
+    });
     nav.appendChild(button);
   });
   document.body.appendChild(nav);
