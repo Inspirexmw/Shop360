@@ -13,6 +13,7 @@
   ];
 
   function sourceFor(key){
+    if(key==='inventory:products') return sidebar.querySelector('.nav-subnav button[data-page="inventory"]');
     if(key==='inventory') return sidebar.querySelector('.nav-group[data-nav-group="inventory"] > .nav-group-toggle');
     if(key==='settings') return sidebar.querySelector('.side-bottom button[onclick*="openSettings"]');
     if(key.startsWith('finance:')) return sidebar.querySelector('[data-page="finance"][data-fin-tab="'+key.split(':')[1]+'"]');
@@ -53,7 +54,7 @@
   document.body.appendChild(inventoryMenu);
   const inventoryGrid=inventoryMenu.querySelector('.mobile-inventory-grid');
   const inventoryPages=[
-    ['inventory','Products'],
+    ['inventory:products','Products'],
     ['orders','Stock Orders'],
     ['receiving','Stock Log'],
     ['barcodes','Barcode Management']
