@@ -6,7 +6,7 @@
 
   const items = [
     ['dashboard','Dashboard'],['pos','POS'],['inventory','Inventory'],['sales','Sales'],
-    ['daily','Daily'],['receiving','Stock log'],['orders','Orders'],['suppliers','Suppliers'],
+    ['daily','Daily'],['suppliers','Suppliers'],
     ['customers','Customers'],['layaway','Lay-by'],['finance:cash','Cashbook'],
     ['finance:exp','Expenses'],['finance:rec','Reconcile'],['finance:xfer','Transfers'],
     ['reports','Reports'],['team','Team'],['audit','Audit'],['settings','Settings']
