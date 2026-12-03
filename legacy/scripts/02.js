@@ -45,46 +45,65 @@
     }
   }
 
-  // Inventory opens the complete sidebar menu on mobile.
-  const mobileScrim=document.createElement('div');
-  mobileScrim.className='mobile-scrim';
-  mobileScrim.setAttribute('aria-hidden','true');
-  document.body.appendChild(mobileScrim);
+  // Mobile Inventory opens a focused bottom sheet, never the desktop sidebar.
+  const inventoryMenu=document.createElement('div');
+  inventoryMenu.className='mobile-inventory-overlay';
+  inventoryMenu.id='mobileInventoryMenu';
+  inventoryMenu.innerHTML='<div class="mobile-inventory-backdrop" data-inventory-close></div><section class="mobile-inventory-sheet" role="dialog" aria-modal="true" aria-labelledby="mobileInventoryTitle" tabindex="-1"><div class="mobile-inventory-sheet-head"><div><span class="mobile-inventory-kicker">SHOP MANAGEMENT</span><h2 id="mobileInventoryTitle">Inventory</h2><p>Choose an inventory section</p></div><button type="button" class="mobile-inventory-close" aria-label="Close Inventory menu" data-inventory-close>×</button></div><div class="mobile-inventory-grid"></div></section>';
+  document.body.appendChild(inventoryMenu);
+  const inventoryGrid=inventoryMenu.querySelector('.mobile-inventory-grid');
+  const inventoryPages=[
+    ['inventory','Products'],
+    ['orders','Stock Orders'],
+    ['receiving','Stock Log'],
+    ['barcodes','Barcode Management']
+  ];
+  inventoryPages.forEach(([key,label])=>{
+    const source=sidebar.querySelector('.nav-subnav button[data-page="'+key+'"]');
+    if(!source) return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='mobile-inventory-option';
+    button.innerHTML='<span class="mobile-inventory-option-icon"></span><span class="mobile-inventory-option-copy"><b></b><small>Open section</small></span><span class="mobile-inventory-option-arrow" aria-hidden="true">→</span>';
+    const icon=source.querySelector('.ico svg') || source.querySelector('svg');
+    if(icon) button.querySelector('.mobile-inventory-option-icon').innerHTML=icon.outerHTML;
+    else button.querySelector('.mobile-inventory-option-icon').textContent='•';
+    button.querySelector('b').textContent=label;
+    button.addEventListener('click',()=>{
+      closeMobileInventoryMenu();
+      requestNavigate(key);
+    });
+    inventoryGrid.appendChild(button);
+  });
 
   function closeMobileInventoryMenu(){
-    document.body.classList.remove('mobile-nav-open');
+    inventoryMenu.classList.remove('show');
+    const trigger=nav && nav.querySelector('[data-mobile-key="inventory"]');
+    if(trigger) trigger.setAttribute('aria-expanded','false');
   }
 
   function openMobileInventoryMenu(){
-    if(document.body.classList.contains('mobile-nav-open')){
-      closeMobileInventoryMenu();
+    if(!window.matchMedia('(max-width: 900px)').matches){
+      requestNavigate('inventory');
       return;
     }
-    document.body.classList.add('mobile-nav-open');
-    const group=document.getElementById('inventoryNavGroup');
-    if(group){
-      group.classList.add('is-open');
-      const toggle=group.querySelector('.nav-group-toggle');
-      if(toggle) toggle.setAttribute('aria-expanded','true');
-      const submenu=group.querySelector('.nav-subnav');
-      if(submenu) window.setTimeout(()=>submenu.scrollIntoView({block:'nearest',behavior:'smooth'}),80);
-    }
+    const isOpen=inventoryMenu.classList.contains('show');
+    if(isOpen){ closeMobileInventoryMenu(); return; }
+    inventoryMenu.classList.add('show');
+    const trigger=nav && nav.querySelector('[data-mobile-key="inventory"]');
+    if(trigger) trigger.setAttribute('aria-expanded','true');
+    window.requestAnimationFrame(()=>inventoryMenu.querySelector('.mobile-inventory-sheet').focus());
   }
 
-  mobileScrim.addEventListener('click',closeMobileInventoryMenu);
-
-  const inventorySubnav=document.getElementById('inventorySubnav');
-  if(inventorySubnav){
-    inventorySubnav.addEventListener('click',e=>{
-      if(!e.target.closest('button')) return;
-      if(window.matchMedia('(max-width: 900px)').matches){
-        window.setTimeout(closeMobileInventoryMenu,120);
-      }
-    });
-  }
-
+  inventoryMenu.addEventListener('click',e=>{
+    if(e.target.closest('[data-inventory-close]')) closeMobileInventoryMenu();
+  });
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape') closeMobileInventoryMenu();
+    if(e.key==='Escape' && inventoryMenu.classList.contains('show')){
+      closeMobileInventoryMenu();
+      const trigger=nav && nav.querySelector('[data-mobile-key="inventory"]');
+      if(trigger) trigger.focus();
+    }
   });
 
   // "Discard changes?" prompt.
