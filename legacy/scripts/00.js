@@ -683,7 +683,7 @@ function stat(label,num,foot,icon){return `<div class="card stat"><div class="st
 function shop360SearchTokens(query){return String(query||'').toLowerCase().trim().split(/\\s+/).filter(Boolean)}
 function shop360ProductSearchBase(p){return [p?.name,p?.brand,prodModel(p),prodSub(p),p?.category,p?.description,p?.price].map(x=>String(x??'')).join(' ').toLowerCase()}
 function shop360VariantSearchText(v){return [v?.color,v?.size,v?.sku,v?.barcode].map(x=>String(x??'')).join(' ').toLowerCase()}
-function shop360MatchingVariants(p,query){const tokens=shop360SearchTokens(query),base=shop360ProductSearchBase(p);if(!tokens.length)return (p?.variants||[]);if(tokens.every(t=>base.includes(t)))return (p?.variants||[]);return (p?.variants||[]).filter(v=>{const text=base+' '+shop360VariantSearchText(v);return tokens.every(t=>text.includes(t))})}
+function shop360MatchingVariants(p,query){const tokens=shop360SearchTokens(query),base=shop360ProductSearchBase(p),variants=p?.variants||[];if(!tokens.length)return variants;const variantMatches=variants.filter(v=>{const text=base+' '+shop360VariantSearchText(v);return tokens.every(t=>text.includes(t))});if(variantMatches.length)return variantMatches;if(tokens.every(t=>base.includes(t)))return variants;return []}
 function shop360ProductMatches(p,query){return shop360SearchTokens(query).length===0||shop360MatchingVariants(p,query).length>0}
 function posSafeText(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));}
 function setPosCategory(category){posCategoryFilter=category;renderPosProducts()}
