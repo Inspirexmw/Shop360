@@ -31,7 +31,7 @@
     if (page === 'audit') return 'audit';
     if (page === 'settings') return 'settings';
     if (page === 'account') return 'general';
-    if (page === 'inventory' || page === 'receiving') return 'inventory';
+    if (page === 'inventory' || page === 'receiving' || page === 'barcodes') return 'inventory';
     if (page === 'orders' || page === 'suppliers') return 'orders';
     if (page === 'daily' || page === 'reports') return 'reports';
     if (page === 'sales' || page === 'pos' || page === 'customers' || page === 'layaway') return 'sales';

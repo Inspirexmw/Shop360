@@ -15,6 +15,7 @@ export type ModuleKey =
   | "dashboard"
   | "pos"
   | "inventory"
+  | "barcodes"
   | "sales"
   | "daily"
   | "receiving"
@@ -53,6 +54,7 @@ export const MODULE_INTENTS: Record<ModuleKey, string[]> = {
   dashboard: ["general"],
   pos: ["sales"],
   inventory: ["inventory"],
+  barcodes: ["inventory"],
   sales: ["sales"],
   daily: ["reports"],
   receiving: ["inventory"],
@@ -75,6 +77,7 @@ export const MODULES: readonly ModuleAccess[] = [
   { key: "dashboard", label: "Dashboard", access: ROLES },
   { key: "pos", label: "Point of Sale", access: ["owner", "manager", "cashier"] },
   { key: "inventory", label: "Inventory", access: ["owner", "manager"] },
+  { key: "barcodes", label: "Barcode management", access: ["owner", "manager"] },
   { key: "sales", label: "Sales & orders", access: ["owner", "manager", "cashier"] },
   { key: "daily", label: "Daily sales", access: ["owner", "manager", "finance"] },
   { key: "receiving", label: "Stock log", access: ["owner", "manager"] },
