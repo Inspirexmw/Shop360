@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Shop360 — Business Management",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Shop360" },
+  other: { "apple-mobile-web-app-capable": "yes", "mobile-web-app-capable": "yes" },
   icons: {
     icon: [
       { url: "/icons/icon.svg", type: "image/svg+xml" },

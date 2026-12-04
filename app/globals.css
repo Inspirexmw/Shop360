@@ -3790,3 +3790,6 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 .barcode-edit-row>div:nth-child(3){grid-column:2 / -1;grid-row:2}
 .barcode-edit-row>label{grid-column:3;grid-row:1}
 }
+
+/* iPhone Safari zooms in on any field under 16px. Keep form fields at 16px on phones and small tablets. */
+@media (max-width:820px){input,select,textarea{font-size:16px!important}}
