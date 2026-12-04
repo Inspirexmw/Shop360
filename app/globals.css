@@ -3776,3 +3776,7 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
   .mobile-finance-option-copy b{font-size:11px}
 }
 
+
+/* Mobile receipt: the global mobile table min-width (590px) and nowrap cells pushed the receipt off-screen. Keep receipts inside the modal width. */
+.receipt table{min-width:0!important;max-width:100%!important}
+.receipt td,.receipt th{white-space:normal!important;overflow-wrap:anywhere!important}
