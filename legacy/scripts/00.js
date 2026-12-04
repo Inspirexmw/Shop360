@@ -178,7 +178,7 @@ function persist(){
   return true;
 }
 function migrateSingleShop(){state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('stage30-single-shop-v89'))return;state.products.forEach(p=>(p.variants||[]).forEach(v=>{v.shop=Math.max(0,Number(v.shop)||0);v.warehouse=0;v.batches=Array.isArray(v.batches)?v.batches:[];let excess=v.batches.reduce((n,b)=>n+Math.max(0,Number(b.qty)||0),0)-v.shop;for(let i=v.batches.length-1;i>=0&&excess>0;i--){const b=v.batches[i],take=Math.min(excess,Math.max(0,Number(b.qty)||0));b.qty-=take;excess-=take;}v.batches=v.batches.filter(b=>(Number(b.qty)||0)>0)}));state.transfers=(state.transfers||[]).filter(t=>t.id!=='TR-008');state.activity=(state.activity||[]).filter(a=>a.ref!=='TR-008');state.migrations.push('stage30-single-shop-v89');}
-function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}async function load(){try{const r=await fetch('/api/state');const j=await r.json();saveVersion=typeof j.version==='number'?j.version:0;lastGoodPayload=j&&j.payload?j.payload:null;if(j&&j.payload){const d=JSON.parse(j.payload);['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k]});if(d.notifRead&&typeof d.notifRead==='object')state.notifRead=d.notifRead;if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;if(d.settings)Object.assign(SHOP,d.settings);if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';backfillActivityTimes()}}catch(e){}migrateSingleShop();ensureCustomerCollectionCashbook();migratePermanentShop360Barcodes();persist();} 
+function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}async function load(){try{const r=await fetch('/api/state');const j=await r.json();saveVersion=typeof j.version==='number'?j.version:0;lastGoodPayload=j&&j.payload?j.payload:null;if(j&&j.payload){const d=JSON.parse(j.payload);['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k]});if(d.notifRead&&typeof d.notifRead==='object')state.notifRead=d.notifRead;if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;if(d.settings)Object.assign(SHOP,d.settings);if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';backfillActivityTimes()}}catch(e){}migrateSingleShop();ensureCustomerCollectionCashbook();migratePermanentShop360Barcodes();migrateShortShop360Barcodes();persist();} 
 
 const layPct=()=>Math.min(100,Math.max(1,+SHOP.layMinPct||50));
 const layPaid=l=>(l.payments||[]).reduce((a,p)=>a+(+p.amount||0),0),layAdjustments=l=>(l.adjustments||[]).reduce((a,x)=>a+(+x.amount||0),0),layApplied=l=>Math.max(0,layPaid(l)+(+l.storeCreditApplied||0)-layAdjustments(l)),layBal=l=>l.status==='Cancelled'?0:Math.max(0,(+l.total||0)-layApplied(l));
@@ -781,9 +781,11 @@ function applyManualBarcode(){const value=document.getElementById('barcodeManual
 function normalizeBarcode(value){return String(value??'').trim().replace(/[\s-]+/g,'').toUpperCase()}
 
 const SHOP360_BARCODE_MIGRATION='shop360-permanent-code128-v1';
+const SHOP360_SHORT_BARCODE_MIGRATION='shop360-short-code-v2';
+const SHOP360_LONG_CODE_RE=/^S360[0-9A-F]{20}$/;
 function createShop360Barcode(used){
   for(let attempt=0;attempt<20;attempt++){
-    const bytes=new Uint8Array(10);
+    const bytes=new Uint8Array(5);
     if(window.crypto&&typeof window.crypto.getRandomValues==='function')window.crypto.getRandomValues(bytes);
     else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
     const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -791,6 +793,28 @@ function createShop360Barcode(used){
     if(!used.has(code)){used.add(code);return code}
   }
   throw new Error('Could not create a unique Shop360 barcode after 20 attempts.');
+}
+function migrateShortShop360Barcodes(){
+  state.migrations=Array.isArray(state.migrations)?state.migrations:[];
+  if(state.migrations.includes(SHOP360_SHORT_BARCODE_MIGRATION))return false;
+  const previousBackup=state.barcodeMigrationBackup;
+  const used=new Set(),targets=[];
+  (state.products||[]).forEach(p=>(p.variants||[]).forEach(v=>{const code=normalizeBarcode(v.barcode);if(!code)return;if(SHOP360_LONG_CODE_RE.test(code))targets.push({v,old:v.barcode,productId:p.id});else used.add(code)}));
+  const entries=[];
+  try{
+    targets.forEach(t=>{const code=createShop360Barcode(used);entries.push({productId:t.productId,sku:t.v.sku||'',barcode:t.old});t.v.barcode=code});
+    const codes=[];(state.products||[]).forEach(p=>(p.variants||[]).forEach(v=>{const c=normalizeBarcode(v.barcode);if(c)codes.push(c)}));
+    if(new Set(codes).size!==codes.length)throw new Error('Short barcode migration verification failed: blank or duplicate code detected.');
+    state.barcodeMigrationBackup={version:2,createdAt:new Date().toISOString(),entries,previous:previousBackup||null};
+    state.migrations.push(SHOP360_SHORT_BARCODE_MIGRATION);
+    return targets.length>0;
+  }catch(error){
+    targets.forEach(t=>{t.v.barcode=t.old});
+    state.barcodeMigrationBackup=previousBackup||null;
+    console.error('[Shop360] Short barcode migration was not applied:',error);
+    if(typeof toast==='function')toast('Barcode update could not be completed. Existing barcodes were kept unchanged.');
+    return false;
+  }
 }
 function ensureMissingVariantBarcodes(){
   const used=new Set();
