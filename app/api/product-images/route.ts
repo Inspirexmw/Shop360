@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
+import { getRoleDefinitions } from "@/lib/role-store";
+import { canRunIntent, normalizeRole } from "@/lib/roles";
 import {
   createProductImageReadUrl,
   createProductImageUploadUrl,
@@ -33,6 +35,11 @@ export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  const roleDefinitions = await getRoleDefinitions();
+  const role = normalizeRole(user.role, roleDefinitions.map((definition) => definition.key));
+  if (!canRunIntent(role, "inventory", roleDefinitions)) {
+    return NextResponse.json({ error: "Your role cannot upload product images" }, { status: 403 });
+  }
 
   try {
     const body = (await req.json()) as {
