@@ -89,7 +89,7 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
 
   const key = new URL(req.url).searchParams.get("key");
-  if (!safeImageKey(key)) {
+  if (typeof key !== "string" || !safeImageKey(key)) {
     return NextResponse.json({ error: "Invalid product image reference" }, { status: 400 });
   }
 
