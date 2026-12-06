@@ -8,18 +8,22 @@ type R2Config = {
 };
 
 function config(): R2Config {
+  const accountId = process.env.R2_ACCOUNT_ID;
   const endpointValue = process.env.R2_ENDPOINT;
   const bucket = process.env.R2_BUCKET_NAME;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
 
-  if (!endpointValue || !bucket || !accessKeyId || !secretAccessKey) {
+  if (!accountId || !endpointValue || !bucket || !accessKeyId || !secretAccessKey) {
     throw new Error("Cloudflare R2 is not fully configured");
   }
 
   const endpoint = new URL(endpointValue);
   if (endpoint.protocol !== "https:") {
     throw new Error("R2_ENDPOINT must use HTTPS");
+  }
+  if (endpoint.hostname !== `${accountId}.r2.cloudflarestorage.com`) {
+    throw new Error("R2_ENDPOINT does not match R2_ACCOUNT_ID");
   }
 
   return { endpoint, bucket, accessKeyId, secretAccessKey };
