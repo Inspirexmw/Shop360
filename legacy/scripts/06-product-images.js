@@ -22,6 +22,7 @@
         var url = await readUrl(key), img = slot.querySelector("img");
         if (!img) return;
         img.onload = function(){img.style.display="block";var ph=slot.querySelector(".shop360-image-placeholder");if(ph)ph.style.display="none";};
+        img.onerror = function(){img.style.display="none";var ph=slot.querySelector(".shop360-image-placeholder");if(ph)ph.style.display="";slot.dataset.loaded="0";};
         img.src = url; slot.dataset.loaded = "1";
       } catch(e) { console.warn("[Shop360] Image read failed:",e); }
       finally { slot.dataset.loading = "0"; }
@@ -33,7 +34,9 @@
     if (!key) { if(old)old.remove();if(fallback)fallback.style.display="";return; }
     if(old && old.dataset.imageKey===key)return;
     if(old)old.remove();if(fallback)fallback.style.display="none";
-    var img=document.createElement("img");img.className="shop360-card-image";img.alt=alt||"Product";img.loading="lazy";img.dataset.imageKey=key;host.insertBefore(img,host.firstChild);
+    var img=document.createElement("img");img.className="shop360-card-image";img.alt=alt||"Product";img.loading="lazy";img.dataset.imageKey=key;
+    img.onerror=function(){img.remove();if(fallback)fallback.style.display="";};
+    host.insertBefore(img,host.firstChild);
     readUrl(key).then(function(url){img.src=url;}).catch(function(e){console.warn("[Shop360] Card image failed:",e);img.remove();if(fallback)fallback.style.display="";});
   }
   function hydrateInventory() {
