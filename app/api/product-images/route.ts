@@ -1,20 +1,17 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { getRoleDefinitions } from "@/lib/role-store";
 import { canRunIntent, normalizeRole } from "@/lib/roles";
 import {
-  createProductImageReadUrl,
-  createProductImageUploadUrl,
-  deleteProductImageObject,
-} from "@/lib/r2";
+  deleteProductImage,
+  getProductImage,
+  saveProductImage,
+} from "@/lib/product-image-storage";
 
 export const runtime = "nodejs";
 
-const IMAGE_TYPES = new Set(["image/webp", "image/jpeg", "image/png"]);
 const PRODUCT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const VARIANT_SKU = /^[A-Za-z0-9_-]{1,80}$/;
-const IMAGE_PREFIX = "shop360/products/";
 
 function sameOrigin(req: Request) {
   const origin = req.headers.get("origin");
@@ -26,62 +23,51 @@ function sameOrigin(req: Request) {
   }
 }
 
-function safeImageKey(value: string | null) {
-  if (!value || value.length > 500 || !value.startsWith(IMAGE_PREFIX)) return false;
-  if (value.includes("..") || value.includes("\\") || value.includes("?") || value.includes("#")) return false;
-  return /^shop360\/products\/[A-Za-z0-9_-]{1,64}\/(?:main|variants\/[A-Za-z0-9_-]{1,80})\/[0-9a-f-]{36}\.(?:webp|jpg|png)$/.test(value);
+async function canManageImages(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) {
+  const definitions = await getRoleDefinitions();
+  const role = normalizeRole(user.role, definitions.map((definition) => definition.key));
+  return canRunIntent(role, "inventory", definitions);
 }
 
 export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
-  const roleDefinitions = await getRoleDefinitions();
-  const role = normalizeRole(user.role, roleDefinitions.map((definition) => definition.key));
-  if (!canRunIntent(role, "inventory", roleDefinitions)) {
+  if (!(await canManageImages(user))) {
     return NextResponse.json({ error: "Your role cannot upload product images" }, { status: 403 });
   }
 
   try {
-    const body = (await req.json()) as {
-      productId?: string | number;
-      variantSku?: string;
-      contentType?: string;
-    };
-    const productId = String(body.productId ?? "");
-    const contentType = String(body.contentType ?? "").toLowerCase();
+    const form = await req.formData();
+    const productId = String(form.get("productId") ?? "");
+    const variantSku = String(form.get("variantSku") ?? "");
+    const file = form.get("file");
 
     if (!PRODUCT_ID.test(productId)) {
       return NextResponse.json({ error: "A valid product ID is required" }, { status: 400 });
     }
-    if (!IMAGE_TYPES.has(contentType)) {
-      return NextResponse.json({ error: "Use a WebP, JPEG or PNG image" }, { status: 400 });
+    if (variantSku && !VARIANT_SKU.test(variantSku)) {
+      return NextResponse.json({ error: "Invalid product variant" }, { status: 400 });
+    }
+    if (!(file instanceof File) || file.type !== "image/webp") {
+      return NextResponse.json({ error: "Upload an optimised WebP image" }, { status: 400 });
+    }
+    if (file.size < 1 || file.size > 350 * 1024) {
+      return NextResponse.json({ error: "Image must be smaller than 350 KB" }, { status: 413 });
     }
 
-    let folder = "main";
-    if (body.variantSku !== undefined && body.variantSku !== "") {
-      if (!VARIANT_SKU.test(body.variantSku)) {
-        return NextResponse.json({ error: "Invalid product variant" }, { status: 400 });
-      }
-      folder = `variants/${body.variantSku}`;
-    }
-
-    const extension =
-      contentType === "image/webp" ? "webp" : contentType === "image/png" ? "png" : "jpg";
-    const key = `${IMAGE_PREFIX}${productId}/${folder}/${randomUUID()}.${extension}`;
-    const uploadUrl = await createProductImageUploadUrl(key, contentType);
-
-    return NextResponse.json({
-      ok: true,
-      key,
-      uploadUrl,
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      expiresIn: 300,
+    const key = await saveProductImage({
+      userId: user.id,
+      productId,
+      variantSku: variantSku || undefined,
+      bytes: Buffer.from(await file.arrayBuffer()),
     });
+    return NextResponse.json({ ok: true, key });
   } catch (error) {
     console.error("POST /api/product-images error:", error);
-    return NextResponse.json({ error: "Could not prepare product image upload" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Could not save product image";
+    const status = message.includes("SHOP360_STORAGE_DIR") ? 503 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
@@ -90,16 +76,24 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
 
   const key = new URL(req.url).searchParams.get("key");
-  if (typeof key !== "string" || !safeImageKey(key)) {
-    return NextResponse.json({ error: "Invalid product image reference" }, { status: 400 });
-  }
+  if (!key) return NextResponse.json({ error: "Image reference is required" }, { status: 400 });
 
   try {
-    const url = await createProductImageReadUrl(key);
-    return NextResponse.json({ ok: true, url, expiresIn: 300 });
+    const image = await getProductImage(user.id, key);
+    if (!image) return NextResponse.json({ error: "Product image not found" }, { status: 404 });
+    return new NextResponse(new Uint8Array(image.bytes), {
+      headers: {
+        "Content-Type": "image/webp",
+        "Content-Length": String(image.bytes.byteLength),
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   } catch (error) {
     console.error("GET /api/product-images error:", error);
-    return NextResponse.json({ error: "Could not prepare product image" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Could not read product image";
+    const status = message.includes("SHOP360_STORAGE_DIR") ? 503 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
@@ -107,22 +101,22 @@ export async function DELETE(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
-  const roleDefinitions = await getRoleDefinitions();
-  const role = normalizeRole(user.role, roleDefinitions.map((definition) => definition.key));
-  if (!canRunIntent(role, "inventory", roleDefinitions)) {
+  if (!(await canManageImages(user))) {
     return NextResponse.json({ error: "Your role cannot remove product images" }, { status: 403 });
   }
+
   try {
     const body = (await req.json()) as { productId?: string | number; key?: string };
     const productId = String(body.productId ?? "");
     const key = typeof body.key === "string" ? body.key : "";
-    if (!PRODUCT_ID.test(productId) || !safeImageKey(key) || !key.startsWith(IMAGE_PREFIX + productId + "/")) {
-      return NextResponse.json({ error: "Invalid product image reference" }, { status: 400 });
+    if (!PRODUCT_ID.test(productId)) {
+      return NextResponse.json({ error: "A valid product ID is required" }, { status: 400 });
     }
-    await deleteProductImageObject(key);
+    await deleteProductImage(user.id, productId, key);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("DELETE /api/product-images error:", error);
-    return NextResponse.json({ error: "Could not remove product image from storage" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Could not remove product image";
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }
