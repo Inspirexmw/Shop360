@@ -48,7 +48,7 @@ function signingKey(secret: string, date: string) {
   return hmac(serviceKey, "aws4_request");
 }
 
-function signedUrl(method: "GET" | "PUT", key: string, contentType?: string) {
+function signedUrl(method: "GET" | "PUT" | "DELETE", key: string, contentType?: string) {
   const cfg = config();
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
@@ -102,4 +102,12 @@ export function createProductImageUploadUrl(key: string, contentType: string) {
 
 export function createProductImageReadUrl(key: string) {
   return signedUrl("GET", key);
+}
+
+
+export async function deleteProductImageObject(key: string) {
+  const response = await fetch(signedUrl("DELETE", key), { method: "DELETE", cache: "no-store" });
+  if (!response.ok && response.status !== 404) {
+    throw new Error("R2 image deletion failed with status " + response.status);
+  }
 }
