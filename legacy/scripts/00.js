@@ -183,8 +183,24 @@ function persist(intent){
   return true;
 }
 function migrateSingleShop(){state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('stage30-single-shop-v89'))return;state.products.forEach(p=>(p.variants||[]).forEach(v=>{v.shop=Math.max(0,Number(v.shop)||0);v.warehouse=0;v.batches=Array.isArray(v.batches)?v.batches:[];let excess=v.batches.reduce((n,b)=>n+Math.max(0,Number(b.qty)||0),0)-v.shop;for(let i=v.batches.length-1;i>=0&&excess>0;i--){const b=v.batches[i],take=Math.min(excess,Math.max(0,Number(b.qty)||0));b.qty-=take;excess-=take;}v.batches=v.batches.filter(b=>(Number(b.qty)||0)>0)}));state.transfers=(state.transfers||[]).filter(t=>t.id!=='TR-008');state.activity=(state.activity||[]).filter(a=>a.ref!=='TR-008');state.migrations.push('stage30-single-shop-v89');}
-function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}async function load(){
+function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}
+function showStateLoadOverlay(failed){
+  let overlay=document.getElementById('shop360-state-load-blocker');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='shop360-state-load-blocker';
+    overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.94);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML=failed
+    ? '<div style="max-width:420px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Business data could not be verified</div><div style="font-size:14px;line-height:1.6;opacity:.85;margin-bottom:20px">Shop360 has blocked editing to protect your records. Check your connection and reload before continuing.</div><button id="shop360-state-reload" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Reload Shop360</button></div>'
+    : '<div style="font-size:15px;font-weight:600">Loading your latest business data…</div>';
+  const button=document.getElementById('shop360-state-reload');
+  if(button)button.addEventListener('click',()=>location.reload());
+}
+async function load(){
   stateReady=false;
+  showStateLoadOverlay(false);
   try{
     const r=await fetch('/api/state',{cache:'no-store'});
     if(!r.ok) throw new Error('state load failed '+r.status);
@@ -208,10 +224,13 @@ function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];st
     migratePermanentShop360Barcodes();
     migrateShortShop360Barcodes();
     stateReady=true;
+    const blocker=document.getElementById('shop360-state-load-blocker');
+    if(blocker)blocker.remove();
     return true;
   }catch(e){
     console.error('[shop360] initial state load failed:',e);
     stateReady=false;
+    showStateLoadOverlay(true);
     showSaveStatus('error','Unable to load business data — editing disabled.');
     return false;
   }
