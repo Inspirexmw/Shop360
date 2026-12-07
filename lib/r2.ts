@@ -1,7 +1,13 @@
-import { createHash, createHmac } from "node:crypto";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 type R2Config = {
-  endpoint: URL;
+  endpoint: string;
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
@@ -25,89 +31,60 @@ function config(): R2Config {
   if (endpoint.hostname !== `${accountId}.r2.cloudflarestorage.com`) {
     throw new Error("R2_ENDPOINT does not match R2_ACCOUNT_ID");
   }
+  if (endpoint.pathname !== "/" || endpoint.search || endpoint.hash) {
+    throw new Error("R2_ENDPOINT must be the account endpoint without a path or query");
+  }
 
-  return { endpoint, bucket, accessKeyId, secretAccessKey };
+  return { endpoint: endpoint.origin, bucket, accessKeyId, secretAccessKey };
 }
 
-const hash = (value: string) =>
-  createHash("sha256").update(value, "utf8").digest("hex");
+function client() {
+  const cfg = config();
+  return new S3Client({
+    region: "auto",
+    endpoint: cfg.endpoint,
+    credentials: {
+      accessKeyId: cfg.accessKeyId,
+      secretAccessKey: cfg.secretAccessKey,
+    },
+  });
+}
 
-const hmac = (key: Buffer | string, value: string) =>
-  createHmac("sha256", key).update(value, "utf8").digest();
-
-function awsEncode(value: string) {
-  return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
-    "%" + character.charCodeAt(0).toString(16).toUpperCase(),
+export async function createProductImageUploadUrl(key: string, contentType: string) {
+  const cfg = config();
+  return getSignedUrl(
+    client(),
+    new PutObjectCommand({
+      Bucket: cfg.bucket,
+      Key: key,
+      ContentType: contentType,
+    }),
+    {
+      expiresIn: 300,
+      // The browser must send the same Content-Type that was included in the signature.
+      signableHeaders: new Set(["content-type"]),
+    },
   );
 }
 
-function signingKey(secret: string, date: string) {
-  const dateKey = hmac("AWS4" + secret, date);
-  const regionKey = hmac(dateKey, "auto");
-  const serviceKey = hmac(regionKey, "s3");
-  return hmac(serviceKey, "aws4_request");
-}
-
-function signedUrl(method: "GET" | "PUT" | "DELETE", key: string, contentType?: string) {
+export async function createProductImageReadUrl(key: string) {
   const cfg = config();
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const date = amzDate.slice(0, 8);
-  const scope = `${date}/auto/s3/aws4_request`;
-  const canonicalUri =
-    `/${awsEncode(cfg.bucket)}/` + key.split("/").map(awsEncode).join("/");
-
-  const signedHeaders = contentType ? "content-type;host" : "host";
-  const query: Record<string, string> = {
-    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
-    "X-Amz-Credential": `${cfg.accessKeyId}/${scope}`,
-    "X-Amz-Date": amzDate,
-    "X-Amz-Expires": "300",
-    "X-Amz-SignedHeaders": signedHeaders,
-  };
-  const canonicalQuery = Object.entries(query)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, value]) => `${awsEncode(name)}=${awsEncode(value)}`)
-    .join("&");
-  const canonicalHeaders = contentType
-    ? `content-type:${contentType.trim()}\nhost:${cfg.endpoint.host}\n`
-    : `host:${cfg.endpoint.host}\n`;
-  const canonicalRequest = [
-    method,
-    canonicalUri,
-    canonicalQuery,
-    canonicalHeaders,
-    signedHeaders,
-    "UNSIGNED-PAYLOAD",
-  ].join("\n");
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    scope,
-    hash(canonicalRequest),
-  ].join("\n");
-  const signature = createHmac("sha256", signingKey(cfg.secretAccessKey, date))
-    .update(stringToSign, "utf8")
-    .digest("hex");
-
-  const url = new URL(cfg.endpoint);
-  url.pathname = canonicalUri;
-  url.search = canonicalQuery + "&X-Amz-Signature=" + signature;
-  return url.toString();
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: cfg.bucket,
+      Key: key,
+    }),
+    { expiresIn: 300 },
+  );
 }
-
-export function createProductImageUploadUrl(key: string, contentType: string) {
-  return signedUrl("PUT", key, contentType);
-}
-
-export function createProductImageReadUrl(key: string) {
-  return signedUrl("GET", key);
-}
-
 
 export async function deleteProductImageObject(key: string) {
-  const response = await fetch(signedUrl("DELETE", key), { method: "DELETE", cache: "no-store" });
-  if (!response.ok && response.status !== 404) {
-    throw new Error("R2 image deletion failed with status " + response.status);
-  }
+  const cfg = config();
+  await client().send(
+    new DeleteObjectCommand({
+      Bucket: cfg.bucket,
+      Key: key,
+    }),
+  );
 }
