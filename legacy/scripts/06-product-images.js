@@ -1,4 +1,4 @@
-// Shop360 product image management — private Cloudflare R2 storage.
+// Shop360 product image management — authenticated VPS/local filesystem storage.
 (function () {
   if (window.__shop360ProductImagesLoaded) return;
   window.__shop360ProductImagesLoaded = true;
@@ -10,13 +10,8 @@
   function keyFor(p, v) { return (v && v.imageKey) || (p && p.mainImageKey) || ""; }
 
   async function readUrl(key) {
-    var hit = cache.get(key);
-    if (hit && hit.until > Date.now()) return hit.url;
-    var r = await fetch("/api/product-images?key=" + encodeURIComponent(key), {credentials:"same-origin",cache:"no-store"});
-    var j = await r.json().catch(function(){return {};});
-    if (!r.ok || !j.url) throw new Error(j.error || "Could not load product image.");
-    cache.set(key,{url:j.url,until:Date.now()+240000});
-    return j.url;
+    if (!key) throw new Error("Image reference is missing.");
+    return "/api/product-images?key=" + encodeURIComponent(key);
   }
   function hydrateSlots(root) {
     (root || document).querySelectorAll(".shop360-image-slot[data-image-key]").forEach(async function(slot) {
@@ -74,11 +69,13 @@
   }
   async function upload(productId,file,sku) {
     var image=await optimise(file);
-    var r=await fetch("/api/product-images",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId:String(productId),variantSku:sku||undefined,contentType:image.type})});
+    var form=new FormData();
+    form.append("productId",String(productId));
+    if(sku)form.append("variantSku",String(sku));
+    form.append("file",image,"shop360-product.webp");
+    var r=await fetch("/api/product-images",{method:"POST",credentials:"same-origin",body:form});
     var j=await r.json().catch(function(){return {};});
-    if(!r.ok||!j.uploadUrl||!j.key)throw new Error(j.error||"Could not prepare image upload.");
-    var put=await fetch(j.uploadUrl,{method:"PUT",headers:j.headers||{"Content-Type":image.type},body:image});
-    if(!put.ok)throw new Error("Image upload failed ("+put.status+"). Check the R2 bucket CORS settings.");
+    if(!r.ok||!j.key)throw new Error(j.error||"Could not save product image.");
     cache.delete(j.key);return j.key;
   }
   async function removeObject(productId,key) {
