@@ -109,6 +109,7 @@ export const INTENT_ACCESS: Record<string, readonly Role[]> = {
   users: ["owner"],
   audit: ["owner"],
   data: ["owner"],
+  "clear-transactions": ["owner"],
 };
 
 // Legacy onclick/onsubmit function names mapped to the intent they perform.

@@ -120,15 +120,17 @@ function showSaveStatus(kind,msg){
 }
 async function flushSave(){
   if(savePending) return;
-  const payload=saveQueue.pop();
-  if(!payload) return;
+  const queued=saveQueue.pop();
+  if(!queued) return;
   while(saveQueue.length>0) saveQueue.pop();
+  const payload=queued.payload;
+  const intent=queued.intent||'general';
   savePending=true;
   try{
     const r=await fetch('/api/state',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({payload,version:saveVersion,intent:(typeof window!=='undefined'&&window.SHOP360_INTENT)||'general'})
+      body:JSON.stringify({payload,version:saveVersion,intent})
     });
     if(r.status===422){
       const j=await r.json().catch(()=>({}));
@@ -169,9 +171,9 @@ async function flushSave(){
     if(saveQueue.length>0) setTimeout(flushSave,0);
   }
 }
-function persist(){
+function persist(intent){
   window._renderDirty=true;window._stateRev=(window._stateRev||0)+1;
-  try{ensureMissingVariantBarcodes();saveQueue.push(JSON.stringify(state));}catch(e){console.error('[Shop360] Could not prepare barcode records:',e);return false;}
+  try{ensureMissingVariantBarcodes();saveQueue.push({payload:JSON.stringify(state),intent:intent||'general'});}catch(e){console.error('[Shop360] Could not prepare barcode records:',e);return false;}
   showSaveStatus('saving','Saving…');
   clearTimeout(saveTimer);
   saveTimer=setTimeout(flushSave,250);
@@ -1570,7 +1572,7 @@ const bkDue=()=>{const l=lastBk();return !l||Date.now()-new Date(l).getTime()>86
 function backupLabel(){const b=document.getElementById('backupStatus');if(!b)return;const l=lastBk();b.className='backup-status'+(bkDue()?' is-due':'');b.textContent=!l?'No backup file downloaded yet.':bkDue()?'Backup due. Last download was more than a day ago.':'Last backup downloaded '+fmtDate(l.slice(0,10))+' '+l.slice(11,16)+' (UTC).'}
 function wipeInventory(){state.products=[];['sales','payments','refunds','layaways','orders','receivings','transfers','activity'].forEach(k=>state[k]=[]);state.notifRead={};}
 function clearInventory(){if(!confirm('Clear ALL products and stock, and also all sales, payments, refunds, lay-bys and orders (they would point to products that no longer exist)?\n\nCategories, brands and customers stay. A copy of today\'s data is kept first so you can go back.'))return;snapDaily('before clear');wipeInventory();persist();closeModal();renderAll();toast('Inventory cleared. Add your own products from the Inventory page.')}
-function clearTransactions(){if(!confirm('Clear ALL sales, payments, refunds, lay-bys, stock orders, stock log and activity?\n\nProducts, categories and customers stay. Stock counts stay as they are now (your products stay as they are). A copy of today\'s data is kept first so you can go back.'))return;snapDaily('before clear');(state.layaways||[]).filter(l=>l.status==='Active').forEach(l=>{(l.items||[]).forEach(it=>{const p=productById(it.productId),v=variantBySku(p,it.sku);if(v)addBatch(p,v,it.qty,it.unitCost??p.cost,'Lay-by cleared',todayKey())})});['sales','payments','refunds','layaways','orders','receivings','transfers','activity'].forEach(k=>state[k]=[]);state.notifRead={};persist();closeModal();renderAll();toast('Transactions cleared. You have a blank slate to test.')}
+function clearTransactions(){if(!confirm('Clear ALL sales, payments, refunds, lay-bys, stock orders, stock log and activity?\n\nProducts, categories and customers stay. Stock counts stay as they are now (your products stay as they are). A copy of today\'s data is kept first so you can go back.'))return;snapDaily('before clear');(state.layaways||[]).filter(l=>l.status==='Active').forEach(l=>{(l.items||[]).forEach(it=>{const p=productById(it.productId),v=variantBySku(p,it.sku);if(v)addBatch(p,v,it.qty,it.unitCost??p.cost,'Lay-by cleared',todayKey())})});['sales','payments','refunds','layaways','orders','receivings','transfers','activity','cashbook','accountTransfers','recons'].forEach(k=>state[k]=[]);(state.accounts||[]).forEach(a=>{a.openingBalance=0;a.openingDate=''});state.notifRead={};persist('clear-transactions');closeModal();renderAll();toast('Transactions cleared. You have a blank slate to test.')}
 function openBackup(){const l=lastBk(),a=snaps();showModal('Backup & restore',`<div id="bkStatus" class="form-note">${l?'Last backup file downloaded: <b>'+fmtDate(l.slice(0,10))+' '+l.slice(11,16)+' (UTC)</b>'+(bkDue()?' · <b style="color:#a66a18">more than a day ago</b>':''):'<b style="color:#a66a18">No backup file has been downloaded yet.</b>'}<br>Your data lives in this browser. If the computer fails or the browser is cleared, it is lost, so download a backup at least once a day and keep it somewhere else.</div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn primary" onclick="exportBackup()">⬇ Download backup now</button><label class="btn secondary" style="cursor:pointer">⬆ Restore from a backup file<input type="file" accept=".json,application/json" style="display:none" onchange="importBackup(this)"></label><button class="btn secondary" onclick="exportSalesCSV()">Sales (CSV for your accountant)</button><button class="btn secondary" onclick="exportCSV()">Inventory (CSV)</button><button class="btn secondary" style="color:#c0392b" onclick="clearTransactions()">Clear all transactions</button><button class="btn secondary" style="color:#c0392b" onclick="clearInventory()">Clear products &amp; stock</button></div>
 <h3 style="margin:14px 0 6px;font-size:13px">Automatic daily copies kept in this browser</h3><div class="muted" style="font-size:11px;margin-bottom:6px">Taken the first time the system opens each day, so you can undo a mistake. They are lost if the browser data is cleared, so they do not replace the backup file.</div>
