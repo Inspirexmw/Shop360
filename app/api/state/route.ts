@@ -79,8 +79,22 @@ export async function POST(req: Request) {
       );
     }
 
+    // Clear all transactions is a dedicated owner-only bulk reset. It bypasses ledger
+    // deletion/negative-balance guards only for this explicit operation; normal saves
+    // continue to use both protections.
+    const isTransactionReset = body.intent === "clear-transactions";
+    if (isTransactionReset) {
+      const cleared = ["sales", "payments", "refunds", "layaways", "orders", "receivings", "transfers", "activity", "cashbook", "accountTransfers", "recons"]
+        .every((key) => Array.isArray(nextState[key]) && (nextState[key] as unknown[]).length === 0);
+      const openingsZero = Array.isArray(nextState.accounts) && (nextState.accounts as Array<Record<string, unknown>>)
+        .every((account) => Number(account.openingBalance) === 0 && !account.openingDate);
+      if (!cleared || !openingsZero) {
+        return NextResponse.json({ error: "invalid_transaction_reset", message: "The transaction reset payload is incomplete." }, { status: 400 });
+      }
+    }
+
     // Money guard: no account may end below zero by this save (Top Up is the only way to fix a shortfall).
-    const funds = findInsufficientFunds(existing.length ? existing[0].payload : null, nextState);
+    const funds = isTransactionReset ? null : findInsufficientFunds(existing.length ? existing[0].payload : null, nextState);
     if (funds) {
       return NextResponse.json(
         {
@@ -96,7 +110,7 @@ export async function POST(req: Request) {
     }
 
     // Manual Cashbook rules: void and reversal limits, locks and history protection.
-    const cashbookProblem = findCashbookViolation(existing.length ? existing[0].payload : null, nextState);
+    const cashbookProblem = isTransactionReset ? null : findCashbookViolation(existing.length ? existing[0].payload : null, nextState);
     if (cashbookProblem) {
       return NextResponse.json(
         { error: "cashbook_rule", message: cashbookProblem, version: dbVersion },
