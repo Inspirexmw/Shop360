@@ -139,7 +139,7 @@ async function flushSave(){
       const cbRule=j.error==='cashbook_rule';showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):'Not enough money in the account.');
       if(typeof toast==='function')toast(j.message||'Not enough money in the account. Record the money first.');
       const synced=await load();
-      if(synced) renderAll();
+      if(synced){saveQueue.length=0;renderAll();}
       return;
     }
     if(r.status===409){
@@ -164,7 +164,7 @@ async function flushSave(){
     // A network error can happen after the server committed. Never roll back locally
     // until the server has been queried successfully.
     const synced=await load();
-    if(synced) renderAll();
+    if(synced){saveQueue.length=0;renderAll();}
   } finally{
     savePending=false;
     if(saveQueue.length>0&&stateReady) setTimeout(flushSave,0);
