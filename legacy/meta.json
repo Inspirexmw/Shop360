@@ -40,6 +40,11 @@
       "file": "05-rbac.js",
       "id": "shop360-rbac-v1",
       "chars": 0
+    },
+    {
+      "file": "06-product-images.js",
+      "id": "shop360-product-images-v1",
+      "chars": 0
     }
   ]
 }
