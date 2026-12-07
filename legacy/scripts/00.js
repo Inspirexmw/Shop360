@@ -1,6 +1,7 @@
 
 // ---- EDIT HERE to brand receipts & reports for the client ----
 const SHOP={bizType:'general',appName:'Shop360',powered:true,name:'Your Shop Name',address:'Shop address, City',phone:'+265 000 000 000',footer:'Thank you for shopping with us!',cashier:'Owner',tin:'',vatOn:false,vatRate:17.5,layMinPct:50,alerts:{low:2,cat:{},layDays:3,orderDays:7,maxDisc:20,margin:25}};
+const SHOP_DEFAULTS=JSON.parse(JSON.stringify(SHOP));
 // Industry / optional modules. Off for footwear, fashion and general retail.
 // expiry: batch expiry dates, expiry alerts, expiry-first sales, expiry lots on receiving,
 // expired write-offs. Turn on only when an industry module needs it. Batch cost (FIFO) always stays on.
@@ -256,9 +257,10 @@ async function load(reconcileAttempt=0){
     saveVersion=j.version;
     lastGoodPayload=j.payload||null;
     ['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{state[k]=Array.isArray(d[k])?d[k]:[]});
-    if(d.notifRead&&typeof d.notifRead==='object')state.notifRead=d.notifRead;
-    if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;
-    if(d.settings)Object.assign(SHOP,d.settings);
+    state.notifRead=d.notifRead&&typeof d.notifRead==='object'&&!Array.isArray(d.notifRead)?d.notifRead:{};
+    state.barcodeMigrationBackup=d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object'&&!Array.isArray(d.barcodeMigrationBackup)?d.barcodeMigrationBackup:null;
+    Object.keys(SHOP).forEach(k=>delete SHOP[k]);
+    Object.assign(SHOP,JSON.parse(JSON.stringify(SHOP_DEFAULTS)),d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings)?d.settings:{});
     if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';
     // Migrations can alter business records (notably barcode values). Persist
     // those changes once, with the loaded server version, before enabling edits.
