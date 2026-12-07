@@ -57,7 +57,6 @@ export async function POST(req: Request) {
     }
 
     const key = await saveProductImage({
-      userId: user.id,
       productId,
       variantSku: variantSku || undefined,
       bytes: Buffer.from(await file.arrayBuffer()),
@@ -79,7 +78,7 @@ export async function GET(req: Request) {
   if (!key) return NextResponse.json({ error: "Image reference is required" }, { status: 400 });
 
   try {
-    const image = await getProductImage(user.id, key);
+    const image = await getProductImage(key);
     if (!image) return NextResponse.json({ error: "Product image not found" }, { status: 404 });
     return new NextResponse(new Uint8Array(image.bytes), {
       headers: {
@@ -112,7 +111,7 @@ export async function DELETE(req: Request) {
     if (!PRODUCT_ID.test(productId)) {
       return NextResponse.json({ error: "A valid product ID is required" }, { status: 400 });
     }
-    await deleteProductImage(user.id, productId, key);
+    await deleteProductImage(productId, key);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("DELETE /api/product-images error:", error);
