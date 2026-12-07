@@ -143,12 +143,12 @@ async function flushSave(){
       return;
     }
     if(r.status===409){
-      showSaveStatus('error','State changed elsewhere — checking the latest saved data.');
-      const synced=await load();
-      if(synced){
-        saveQueue.length=0;
-        renderAll();
-      }
+      // Do not reload the server state over newer local edits. Keep the latest
+      // full-state snapshot queued and stop writes until the user has recovered it.
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveStatus('error','Sync conflict — local changes are being held safely.');
+      showSaveConflictOverlay();
       return;
     }
     if(!r.ok) throw new Error('save failed '+r.status);
@@ -184,6 +184,30 @@ function persist(intent){
 }
 function migrateSingleShop(){state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('stage30-single-shop-v89'))return;state.products.forEach(p=>(p.variants||[]).forEach(v=>{v.shop=Math.max(0,Number(v.shop)||0);v.warehouse=0;v.batches=Array.isArray(v.batches)?v.batches:[];let excess=v.batches.reduce((n,b)=>n+Math.max(0,Number(b.qty)||0),0)-v.shop;for(let i=v.batches.length-1;i>=0&&excess>0;i--){const b=v.batches[i],take=Math.min(excess,Math.max(0,Number(b.qty)||0));b.qty-=take;excess-=take;}v.batches=v.batches.filter(b=>(Number(b.qty)||0)>0)}));state.transfers=(state.transfers||[]).filter(t=>t.id!=='TR-008');state.activity=(state.activity||[]).filter(a=>a.ref!=='TR-008');state.migrations.push('stage30-single-shop-v89');}
 function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}
+function showSaveConflictOverlay(){
+  let overlay=document.getElementById('shop360-state-load-blocker');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='shop360-state-load-blocker';
+    overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.96);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 detected a save conflict</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">Another session saved changes first. Editing and automatic saving are paused so your unsynced work is not overwritten. Download a recovery copy before reloading Shop360.</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
+  const button=document.getElementById('shop360-download-pending');
+  if(button)button.addEventListener('click',()=>{
+    const pending=saveQueue.length?saveQueue[saveQueue.length-1]:null;
+    if(!pending||!pending.payload){toast('No pending recovery snapshot is available.');return;}
+    const blob=new Blob([pending.payload],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='shop360-unsynced-recovery-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+}
 function showStateLoadOverlay(failed){
   let overlay=document.getElementById('shop360-state-load-blocker');
   if(!overlay){
