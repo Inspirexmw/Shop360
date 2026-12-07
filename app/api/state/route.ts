@@ -66,11 +66,18 @@ export async function POST(req: Request) {
       .where(eq(appState.id, STATE_ID))
       .limit(1);
 
-    const clientVersion = typeof body.version === "number" ? body.version : -1;
+    if (!Number.isInteger(body.version) || body.version! < 0) {
+      return NextResponse.json(
+        { error: "state_version_required", message: "A valid loaded state version is required before saving." },
+        { status: 400 },
+      );
+    }
+    const clientVersion = body.version;
     const dbVersion = existing.length ? existing[0].version : 0;
 
-    // Optimistic concurrency: reject stale writes so the client can reconcile.
-    if (existing.length && clientVersion >= 0 && clientVersion !== dbVersion) {
+    // Every write must be based on a successfully loaded server version.
+    // This applies both when a state row exists and during first-time creation.
+    if (clientVersion !== dbVersion) {
       return NextResponse.json(
         {
           error: "state_conflict",
