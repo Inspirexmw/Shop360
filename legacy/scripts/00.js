@@ -213,7 +213,7 @@ async function load(){
     }
     saveVersion=j.version;
     lastGoodPayload=j.payload||null;
-    ['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k]});
+    ['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{state[k]=Array.isArray(d[k])?d[k]:[]});
     if(d.notifRead&&typeof d.notifRead==='object')state.notifRead=d.notifRead;
     if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;
     if(d.settings)Object.assign(SHOP,d.settings);
