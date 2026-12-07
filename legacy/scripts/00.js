@@ -240,7 +240,7 @@ function showStateLoadOverlay(failed){
   const button=document.getElementById('shop360-state-reload');
   if(button)button.addEventListener('click',()=>location.reload());
 }
-async function load(){
+async function load(reconcileAttempt=0){
   stateReady=false;
   showStateLoadOverlay(false);
   try{
@@ -260,11 +260,35 @@ async function load(){
     if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;
     if(d.settings)Object.assign(SHOP,d.settings);
     if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';
+    // Migrations can alter business records (notably barcode values). Persist
+    // those changes once, with the loaded server version, before enabling edits.
+    const beforeMigrations=JSON.stringify(state);
     backfillActivityTimes();
     migrateSingleShop();
     ensureCustomerCollectionCashbook();
     migratePermanentShop360Barcodes();
     migrateShortShop360Barcodes();
+    const migratedPayload=JSON.stringify(state);
+    if(migratedPayload!==beforeMigrations){
+      const migrationResponse=await fetch('/api/state',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({payload:migratedPayload,version:saveVersion,intent:'general'})
+      });
+      if(migrationResponse.status===409&&reconcileAttempt<1){
+        // Another session completed a write first. Reload its authoritative
+        // state and re-run only migrations whose markers are still absent.
+        return await load(reconcileAttempt+1);
+      }
+      if(!migrationResponse.ok)throw new Error('migration state save failed '+migrationResponse.status);
+      const migrationResult=await migrationResponse.json();
+      if(!migrationResult||migrationResult.ok!==true||!Number.isInteger(migrationResult.version)||migrationResult.version<0){
+        throw new Error('migration state save was not confirmed');
+      }
+      saveVersion=migrationResult.version;
+      lastGoodPayload=migratedPayload;
+    }
     stateReady=true;
     const blocker=document.getElementById('shop360-state-load-blocker');
     if(blocker)blocker.remove();
