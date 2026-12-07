@@ -45,12 +45,21 @@ export async function POST(req: Request) {
     if (typeof body.payload !== "string") {
       return NextResponse.json({ error: "payload required" }, { status: 400 });
     }
-    let nextState: Record<string, unknown>;
+    let parsedState: unknown;
     try {
-      nextState = JSON.parse(body.payload);
+      parsedState = JSON.parse(body.payload);
     } catch {
       return NextResponse.json({ error: "payload must be JSON" }, { status: 400 });
     }
+    // The app state is a JSON object. Accepting null, arrays or primitives here
+    // could replace a valid business state with an unusable payload.
+    if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState)) {
+      return NextResponse.json(
+        { error: "invalid_state_payload", message: "The saved business state must be a JSON object." },
+        { status: 400 },
+      );
+    }
+    const nextState = parsedState as Record<string, unknown>;
     const defs = await getRoleDefinitions();
     const role = normalizeRole(user.role, defs.map((d) => d.key));
     if (body.intent === "clear-transactions" && role !== "owner") {
