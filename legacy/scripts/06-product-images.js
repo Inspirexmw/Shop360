@@ -38,13 +38,13 @@
     if (!key) { if(old)old.remove();if(fallback)fallback.style.display="";return; }
     if(old && old.dataset.imageKey===key)return;
     if(old)old.remove();if(fallback)fallback.style.display="none";
-    var img=document.createElement("img");img.className="shop360-card-image";img.alt=alt||"Product";img.loading="lazy";img.dataset.imageKey=key;host.appendChild(img);
+    var img=document.createElement("img");img.className="shop360-card-image";img.alt=alt||"Product";img.loading="lazy";img.dataset.imageKey=key;host.insertBefore(img,host.firstChild);
     readUrl(key).then(function(url){img.src=url;}).catch(function(e){console.warn("[Shop360] Card image failed:",e);img.remove();if(fallback)fallback.style.display="";});
   }
   function hydrateInventory() {
     document.querySelectorAll("#inventoryProductGrid .inv-product-card[data-product-id]").forEach(function(card){
       var p=productById(card.dataset.productId),host=card.querySelector(".inv-product-visual");
-      if(p&&host)setCardImage(host,p.mainImageKey||"",productTitle(p));
+      if(p&&host)setCardImage(host,p.mainImageKey||((p.variants||[]).find(function(v){return v.imageKey;})||{}).imageKey||"",productTitle(p));
     });
   }
   function hydratePos() {
@@ -165,6 +165,8 @@
     var key=await upload(pid,file,first&&first.sku);
     if(scope==="main")p.mainImageKey=key;else vs.forEach(function(v){v.imageKey=key;});
     persist();await waitForSaves();
+    var saved=productById(pid),savedKey=scope==="main"?(saved&&saved.mainImageKey):(((saved&&saved.variants)||[]).find(function(v){return String(v.color)===String(color)&&v.imageKey;})||{}).imageKey;
+    if(savedKey!==key)throw new Error("The new image uploaded, but Shop360 could not save its reference. The previous image has been kept.");
     if(old&&old!==key){try{await removeObject(pid,old);}catch(e){console.warn("[Shop360] Previous image cleanup failed:",e);}}
     renderAll();viewProduct(pid);say(scope==="main"?"Main product photo updated.":"Colour photo updated.");
   }
@@ -175,6 +177,8 @@
     if(!key||!confirm("Remove this stored product image?"))return;
     if(scope==="main")delete p.mainImageKey;else vs.forEach(function(v){delete v.imageKey;});
     persist();await waitForSaves();
+    var saved=productById(pid),stillReferenced=scope==="main"?(saved&&saved.mainImageKey===key):(((saved&&saved.variants)||[]).some(function(v){return String(v.color)===String(color)&&v.imageKey===key;}));
+    if(stillReferenced)throw new Error("Shop360 could not save the removal. The stored image has been kept.");
     try{await removeObject(pid,key);}catch(e){say("Image reference removed, but storage cleanup failed: "+e.message);}
     renderAll();viewProduct(pid);say("Product image removed.");
   }
