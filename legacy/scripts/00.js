@@ -126,6 +126,7 @@ async function flushSave(){
   while(saveQueue.length>0) saveQueue.pop();
   const payload=queued.payload;
   const intent=queued.intent||'general';
+  const requestStateRev=window._stateRev||0;
   savePending=true;
   try{
     const r=await fetch('/api/state',{
@@ -136,10 +137,25 @@ async function flushSave(){
     });
     if(r.status===422){
       const j=await r.json().catch(()=>({}));
-      const cbRule=j.error==='cashbook_rule';showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):'Not enough money in the account.');
-      if(typeof toast==='function')toast(j.message||'Not enough money in the account. Record the money first.');
-      const synced=await load();
-      if(synced){saveQueue.length=0;renderAll();}
+      const cbRule=j.error==='cashbook_rule';
+      showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):(j.message||'This change was rejected by a business rule.'));
+      if(typeof toast==='function')toast(j.message||'This change was not saved. Review the business rule and try again.');
+      // A 422 is a definitive rejection, so the attempted snapshot was not saved.
+      // If no edits were made while the request was in flight, safely reload the
+      // authoritative state to undo that rejected optimistic change.
+      const changedDuringRequest=(window._stateRev||0)!==requestStateRev;
+      if(!changedDuringRequest&&saveQueue.length===0){
+        if(Number.isInteger(j.version)&&j.version>=0) saveVersion=j.version;
+        const synced=await load();
+        if(synced) renderAll();
+        return;
+      }
+      // Newer local edits may depend on the rejected change. Do not overwrite
+      // them with a server reload or automatically retry a snapshot containing
+      // the rejected operation. Hold the latest snapshot for recovery instead.
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveConflictOverlay();
       return;
     }
     if(r.status===409){
