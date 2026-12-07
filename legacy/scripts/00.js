@@ -210,7 +210,7 @@ function showSaveConflictOverlay(){
     overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.96);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
     document.body.appendChild(overlay);
   }
-  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 detected a save conflict</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">Another session saved changes first. Editing and automatic saving are paused so your unsynced work is not overwritten. Download a recovery copy before reloading Shop360.</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
+  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 paused saving to protect your changes</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">Shop360 could not safely reconcile your local changes with the latest server data. Editing and automatic saving are paused so your work is not overwritten. Download a recovery copy before reloading Shop360.</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
   const button=document.getElementById('shop360-download-pending');
   if(button)button.addEventListener('click',()=>{
     const pending=saveQueue.length?saveQueue[saveQueue.length-1]:null;
