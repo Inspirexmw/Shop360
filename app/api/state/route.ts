@@ -53,6 +53,9 @@ export async function POST(req: Request) {
     }
     const defs = await getRoleDefinitions();
     const role = normalizeRole(user.role, defs.map((d) => d.key));
+    if (body.intent === "clear-transactions" && role !== "owner") {
+      return NextResponse.json({ error: "Only an owner can clear all transactions" }, { status: 403 });
+    }
     if (!canRunIntent(role, body.intent ?? "general", defs)) {
       return NextResponse.json({ error: "Your role cannot perform this action" }, { status: 403 });
     }
