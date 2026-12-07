@@ -66,7 +66,7 @@ export async function POST(req: Request) {
       .where(eq(appState.id, STATE_ID))
       .limit(1);
 
-    if (!Number.isInteger(body.version) || body.version! < 0) {
+    if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 0) {
       return NextResponse.json(
         { error: "state_version_required", message: "A valid loaded state version is required before saving." },
         { status: 400 },
