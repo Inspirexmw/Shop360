@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     const extension =
       contentType === "image/webp" ? "webp" : contentType === "image/png" ? "png" : "jpg";
     const key = `${IMAGE_PREFIX}${productId}/${folder}/${randomUUID()}.${extension}`;
-    const uploadUrl = createProductImageUploadUrl(key, contentType);
+    const uploadUrl = await createProductImageUploadUrl(key, contentType);
 
     return NextResponse.json({
       ok: true,
@@ -95,14 +95,13 @@ export async function GET(req: Request) {
   }
 
   try {
-    const url = createProductImageReadUrl(key);
+    const url = await createProductImageReadUrl(key);
     return NextResponse.json({ ok: true, url, expiresIn: 300 });
   } catch (error) {
     console.error("GET /api/product-images error:", error);
     return NextResponse.json({ error: "Could not prepare product image" }, { status: 500 });
   }
 }
-
 
 export async function DELETE(req: Request) {
   const user = await currentUser();
