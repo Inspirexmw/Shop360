@@ -1,6 +1,7 @@
 
 // ---- EDIT HERE to brand receipts & reports for the client ----
 const SHOP={bizType:'general',appName:'Shop360',powered:true,name:'Your Shop Name',address:'Shop address, City',phone:'+265 000 000 000',footer:'Thank you for shopping with us!',cashier:'Owner',tin:'',vatOn:false,vatRate:17.5,layMinPct:50,alerts:{low:2,cat:{},layDays:3,orderDays:7,maxDisc:20,margin:25}};
+const SHOP_DEFAULTS=JSON.parse(JSON.stringify(SHOP));
 // Industry / optional modules. Off for footwear, fashion and general retail.
 // expiry: batch expiry dates, expiry alerts, expiry-first sales, expiry lots on receiving,
 // expired write-offs. Turn on only when an industry module needs it. Batch cost (FIFO) always stays on.
@@ -92,6 +93,7 @@ function timeAgo(ts,fallback){
 
 function toast(msg){let t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(window._toastTimer);window._toastTimer=setTimeout(()=>t.classList.remove('show'),3200)}
 let storageWarned=false;
+let stateReady=false;
 let saveVersion=-1;
 let saveQueue=[];
 let savePending=false;
@@ -119,59 +121,79 @@ function showSaveStatus(kind,msg){
   if(kind!=='error') el._hide=setTimeout(()=>{el.style.opacity='0';el.style.transform='translateY(6px)';},1200);
 }
 async function flushSave(){
-  if(savePending) return;
+  if(savePending||!stateReady) return;
   const queued=saveQueue.pop();
   if(!queued) return;
   while(saveQueue.length>0) saveQueue.pop();
   const payload=queued.payload;
   const intent=queued.intent||'general';
+  const requestStateRev=window._stateRev||0;
   savePending=true;
   try{
     const r=await fetch('/api/state',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
+      cache:'no-store',
       body:JSON.stringify({payload,version:saveVersion,intent})
     });
     if(r.status===422){
       const j=await r.json().catch(()=>({}));
-      const cbRule=j.error==='cashbook_rule';showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):'Not enough money in the account.');
-      if(typeof toast==='function')toast(j.message||'Not enough money in the account. Record the money first.');
-      saveVersion=typeof j.version==='number'?j.version:saveVersion;
-      await load();
-      renderAll();
+      const cbRule=j.error==='cashbook_rule';
+      showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):(j.message||'This change was rejected by a business rule.'));
+      if(typeof toast==='function')toast(j.message||'This change was not saved. Review the business rule and try again.');
+      // A 422 is a definitive rejection, so the attempted snapshot was not saved.
+      // If no edits were made while the request was in flight, safely reload the
+      // authoritative state to undo that rejected optimistic change.
+      const changedDuringRequest=(window._stateRev||0)!==requestStateRev;
+      if(!changedDuringRequest&&saveQueue.length===0){
+        if(Number.isInteger(j.version)&&j.version>=0) saveVersion=j.version;
+        const synced=await load();
+        if(synced) renderAll();
+        return;
+      }
+      // Newer local edits may depend on the rejected change. Do not overwrite
+      // them with a server reload or automatically retry a snapshot containing
+      // the rejected operation. Hold the latest snapshot for recovery instead.
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveConflictOverlay();
       return;
     }
     if(r.status===409){
-      const j=await r.json().catch(()=>({}));
-      showSaveStatus('error','State changed elsewhere — reloading to sync.');
-      saveVersion=typeof j.version==='number'?j.version:saveVersion;
-      await load();
-      renderAll();
+      // Do not reload the server state over newer local edits. Keep the latest
+      // full-state snapshot queued and stop writes until the user has recovered it.
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveStatus('error','Sync conflict — local changes are being held safely.');
+      showSaveConflictOverlay();
       return;
     }
     if(!r.ok) throw new Error('save failed '+r.status);
-    const j=await r.json().catch(()=>({}));
-    saveVersion=typeof j.version==='number'?j.version:(saveVersion+1);
+    const j=await r.json();
+    if(!j||j.ok!==true||typeof j.version!=='number') throw new Error('save response was not confirmed');
+    saveVersion=j.version;
     lastGoodPayload=payload;
     showSaveStatus('saved','Saved');
   }catch(e){
-    console.error('[shop360] save failed:',e);
-    showSaveStatus('error','Save failed — rolling back.');
-    if(typeof toast==='function')toast('Could not save changes. They were rolled back — please retry.');
-    if(lastGoodPayload){
-      try{
-        const d=JSON.parse(lastGoodPayload);
-        Object.keys(state).forEach(k=>delete state[k]);
-        Object.assign(state,d);
-      }catch(_){}
-    }
-    renderAll();
+    console.error('[shop360] save outcome uncertain:',e);
+    showSaveStatus('error','Save status uncertain — checking server.');
+    if(typeof toast==='function')toast('We could not confirm the save. Shop360 is checking the latest server data.');
+    // A network error can happen after the server committed. Keep the attempted
+    // snapshot (or any newer queued snapshot) instead of replacing local work with
+    // a potentially older server response. The user can download it for recovery.
+    if(saveQueue.length===0) saveQueue.push(queued);
+    stateReady=false;
+    showSaveConflictOverlay();
   } finally{
     savePending=false;
-    if(saveQueue.length>0) setTimeout(flushSave,0);
+    if(saveQueue.length>0&&stateReady) setTimeout(flushSave,0);
   }
 }
 function persist(intent){
+  if(!stateReady){
+    showSaveStatus('error','Not saved — business data has not loaded successfully.');
+    return false;
+  }
   window._renderDirty=true;window._stateRev=(window._stateRev||0)+1;
   try{ensureMissingVariantBarcodes();saveQueue.push({payload:JSON.stringify(state),intent:intent||'general'});}catch(e){console.error('[Shop360] Could not prepare barcode records:',e);return false;}
   showSaveStatus('saving','Saving…');
@@ -180,7 +202,107 @@ function persist(intent){
   return true;
 }
 function migrateSingleShop(){state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('stage30-single-shop-v89'))return;state.products.forEach(p=>(p.variants||[]).forEach(v=>{v.shop=Math.max(0,Number(v.shop)||0);v.warehouse=0;v.batches=Array.isArray(v.batches)?v.batches:[];let excess=v.batches.reduce((n,b)=>n+Math.max(0,Number(b.qty)||0),0)-v.shop;for(let i=v.batches.length-1;i>=0&&excess>0;i--){const b=v.batches[i],take=Math.min(excess,Math.max(0,Number(b.qty)||0));b.qty-=take;excess-=take;}v.batches=v.batches.filter(b=>(Number(b.qty)||0)>0)}));state.transfers=(state.transfers||[]).filter(t=>t.id!=='TR-008');state.activity=(state.activity||[]).filter(a=>a.ref!=='TR-008');state.migrations.push('stage30-single-shop-v89');}
-function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}async function load(){try{const r=await fetch('/api/state');const j=await r.json();saveVersion=typeof j.version==='number'?j.version:0;lastGoodPayload=j&&j.payload?j.payload:null;if(j&&j.payload){const d=JSON.parse(j.payload);['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k]});if(d.notifRead&&typeof d.notifRead==='object')state.notifRead=d.notifRead;if(d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object')state.barcodeMigrationBackup=d.barcodeMigrationBackup;if(d.settings)Object.assign(SHOP,d.settings);if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';backfillActivityTimes()}}catch(e){}migrateSingleShop();ensureCustomerCollectionCashbook();migratePermanentShop360Barcodes();migrateShortShop360Barcodes();persist();} 
+function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}
+function showSaveConflictOverlay(){
+  let overlay=document.getElementById('shop360-state-load-blocker');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='shop360-state-load-blocker';
+    overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.96);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 paused saving to protect your changes</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">Shop360 could not safely reconcile your local changes with the latest server data. Editing and automatic saving are paused so your work is not overwritten. Download a recovery copy before reloading Shop360.</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
+  const button=document.getElementById('shop360-download-pending');
+  if(button)button.addEventListener('click',()=>{
+    const pending=saveQueue.length?saveQueue[saveQueue.length-1]:null;
+    if(!pending||!pending.payload){toast('No pending recovery snapshot is available.');return;}
+    const blob=new Blob([pending.payload],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='shop360-unsynced-recovery-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+}
+function showStateLoadOverlay(failed){
+  let overlay=document.getElementById('shop360-state-load-blocker');
+  if(!overlay){
+    overlay=document.createElement('div');
+    overlay.id='shop360-state-load-blocker';
+    overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.94);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML=failed
+    ? '<div style="max-width:420px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Business data could not be verified</div><div style="font-size:14px;line-height:1.6;opacity:.85;margin-bottom:20px">Shop360 has blocked editing to protect your records. Check your connection and reload before continuing.</div><button id="shop360-state-reload" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Reload Shop360</button></div>'
+    : '<div style="font-size:15px;font-weight:600">Loading your latest business data…</div>';
+  const button=document.getElementById('shop360-state-reload');
+  if(button)button.addEventListener('click',()=>location.reload());
+}
+async function load(reconcileAttempt=0){
+  stateReady=false;
+  showStateLoadOverlay(false);
+  try{
+    const r=await fetch('/api/state',{cache:'no-store'});
+    if(!r.ok) throw new Error('state load failed '+r.status);
+    const j=await r.json();
+    if(!j||!Number.isInteger(j.version)||j.version<0) throw new Error('invalid state version in server response');
+    let d={};
+    if(j.payload){
+      d=JSON.parse(j.payload);
+      if(!d||typeof d!=='object'||Array.isArray(d)) throw new Error('invalid saved state payload');
+    }
+    saveVersion=j.version;
+    lastGoodPayload=j.payload||null;
+    ['products','sales','receivings','transfers','activity','payments','refunds','categories','brands','migrations','layaways','customers','orders','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'].forEach(k=>{state[k]=Array.isArray(d[k])?d[k]:[]});
+    state.notifRead=d.notifRead&&typeof d.notifRead==='object'&&!Array.isArray(d.notifRead)?d.notifRead:{};
+    state.barcodeMigrationBackup=d.barcodeMigrationBackup&&typeof d.barcodeMigrationBackup==='object'&&!Array.isArray(d.barcodeMigrationBackup)?d.barcodeMigrationBackup:null;
+    Object.keys(SHOP).forEach(k=>delete SHOP[k]);
+    Object.assign(SHOP,JSON.parse(JSON.stringify(SHOP_DEFAULTS)),d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings)?d.settings:{});
+    if(SHOP.name==='ShoeStock')SHOP.name='Your Shop Name';
+    // Migrations can alter business records (notably barcode values). Persist
+    // those changes once, with the loaded server version, before enabling edits.
+    const beforeMigrations=JSON.stringify(state);
+    backfillActivityTimes();
+    migrateSingleShop();
+    ensureCustomerCollectionCashbook();
+    migratePermanentShop360Barcodes();
+    migrateShortShop360Barcodes();
+    const migratedPayload=JSON.stringify(state);
+    if(migratedPayload!==beforeMigrations){
+      const migrationResponse=await fetch('/api/state',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({payload:migratedPayload,version:saveVersion,intent:'general'})
+      });
+      if(migrationResponse.status===409&&reconcileAttempt<1){
+        // Another session completed a write first. Reload its authoritative
+        // state and re-run only migrations whose markers are still absent.
+        return await load(reconcileAttempt+1);
+      }
+      if(!migrationResponse.ok)throw new Error('migration state save failed '+migrationResponse.status);
+      const migrationResult=await migrationResponse.json();
+      if(!migrationResult||migrationResult.ok!==true||!Number.isInteger(migrationResult.version)||migrationResult.version<0){
+        throw new Error('migration state save was not confirmed');
+      }
+      saveVersion=migrationResult.version;
+      lastGoodPayload=migratedPayload;
+    }
+    stateReady=true;
+    const blocker=document.getElementById('shop360-state-load-blocker');
+    if(blocker)blocker.remove();
+    return true;
+  }catch(e){
+    console.error('[shop360] initial state load failed:',e);
+    stateReady=false;
+    showStateLoadOverlay(true);
+    showSaveStatus('error','Unable to load business data — editing disabled.');
+    return false;
+  }
+} 
 
 const layPct=()=>Math.min(100,Math.max(1,+SHOP.layMinPct||50));
 const layPaid=l=>(l.payments||[]).reduce((a,p)=>a+(+p.amount||0),0),layAdjustments=l=>(l.adjustments||[]).reduce((a,x)=>a+(+x.amount||0),0),layApplied=l=>Math.max(0,layPaid(l)+(+l.storeCreditApplied||0)-layAdjustments(l)),layBal=l=>l.status==='Cancelled'?0:Math.max(0,(+l.total||0)-layApplied(l));
@@ -1585,4 +1707,4 @@ document.addEventListener('visibilitychange',()=>{
     if(saveQueue.length>0) flushSave();
   }
 });
-(async()=>{await load();norm();accInit();state.products.forEach(ensureBatches);costFix();snapDaily();VR=vocabRules();state.categories.forEach(c=>{if(c.emoji)EMOJI[c.name]=c.emoji});startVocab();renderAll();})();
+(async()=>{const loaded=await load();if(!loaded){if(typeof toast==='function')toast('Shop360 could not verify the latest business data. Please check your connection and reload before continuing.');return;}norm();accInit();state.products.forEach(ensureBatches);costFix();snapDaily();VR=vocabRules();state.categories.forEach(c=>{if(c.emoji)EMOJI[c.name]=c.emoji});startVocab();renderAll();})();

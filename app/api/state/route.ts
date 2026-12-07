@@ -45,12 +45,21 @@ export async function POST(req: Request) {
     if (typeof body.payload !== "string") {
       return NextResponse.json({ error: "payload required" }, { status: 400 });
     }
-    let nextState: Record<string, unknown>;
+    let parsedState: unknown;
     try {
-      nextState = JSON.parse(body.payload);
+      parsedState = JSON.parse(body.payload);
     } catch {
       return NextResponse.json({ error: "payload must be JSON" }, { status: 400 });
     }
+    // The app state is a JSON object. Accepting null, arrays or primitives here
+    // could replace a valid business state with an unusable payload.
+    if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState)) {
+      return NextResponse.json(
+        { error: "invalid_state_payload", message: "The saved business state must be a JSON object." },
+        { status: 400 },
+      );
+    }
+    const nextState = parsedState as Record<string, unknown>;
     const defs = await getRoleDefinitions();
     const role = normalizeRole(user.role, defs.map((d) => d.key));
     if (body.intent === "clear-transactions" && role !== "owner") {
@@ -66,17 +75,24 @@ export async function POST(req: Request) {
       .where(eq(appState.id, STATE_ID))
       .limit(1);
 
-    const clientVersion = typeof body.version === "number" ? body.version : -1;
+    if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 0) {
+      return NextResponse.json(
+        { error: "state_version_required", message: "A valid loaded state version is required before saving." },
+        { status: 400 },
+      );
+    }
+    const clientVersion = body.version;
     const dbVersion = existing.length ? existing[0].version : 0;
 
-    // Optimistic concurrency: reject stale writes so the client can reconcile.
-    if (existing.length && clientVersion >= 0 && clientVersion !== dbVersion) {
+    // Every write must be based on a successfully loaded server version.
+    // This applies both when a state row exists and during first-time creation.
+    if (clientVersion !== dbVersion) {
       return NextResponse.json(
         {
           error: "state_conflict",
           message: "State was updated elsewhere. Reloading to reconcile.",
           version: dbVersion,
-          payload: existing[0].payload,
+          payload: existing.length ? existing[0].payload : null,
         },
         { status: 409 },
       );
@@ -161,11 +177,27 @@ export async function POST(req: Request) {
         );
       }
     } else {
-      await db.insert(appState).values({
+      const created = await db.insert(appState).values({
         id: STATE_ID,
         payload: stampedPayload,
         version: nextVersion,
-      });
+      }).onConflictDoNothing().returning({ version: appState.version });
+      if (!created.length) {
+        const latest = await db
+          .select({ payload: appState.payload, version: appState.version })
+          .from(appState)
+          .where(eq(appState.id, STATE_ID))
+          .limit(1);
+        return NextResponse.json(
+          {
+            error: "state_conflict",
+            message: "State was created in another session. Reloading to reconcile.",
+            version: latest.length ? latest[0].version : 0,
+            payload: latest.length ? latest[0].payload : null,
+          },
+          { status: 409 },
+        );
+      }
     }
 
     await writeAuditEntries(actions, actor);
