@@ -83,7 +83,7 @@ export async function POST(req: Request) {
           error: "state_conflict",
           message: "State was updated elsewhere. Reloading to reconcile.",
           version: dbVersion,
-          payload: existing[0].payload,
+          payload: existing.length ? existing[0].payload : null,
         },
         { status: 409 },
       );
