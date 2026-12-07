@@ -6,6 +6,7 @@ import { canRunIntent, normalizeRole } from "@/lib/roles";
 import {
   createProductImageReadUrl,
   createProductImageUploadUrl,
+  deleteProductImageObject,
 } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -99,5 +100,30 @@ export async function GET(req: Request) {
   } catch (error) {
     console.error("GET /api/product-images error:", error);
     return NextResponse.json({ error: "Could not prepare product image" }, { status: 500 });
+  }
+}
+
+
+export async function DELETE(req: Request) {
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  const roleDefinitions = await getRoleDefinitions();
+  const role = normalizeRole(user.role, roleDefinitions.map((definition) => definition.key));
+  if (!canRunIntent(role, "inventory", roleDefinitions)) {
+    return NextResponse.json({ error: "Your role cannot remove product images" }, { status: 403 });
+  }
+  try {
+    const body = (await req.json()) as { productId?: string | number; key?: string };
+    const productId = String(body.productId ?? "");
+    const key = typeof body.key === "string" ? body.key : "";
+    if (!PRODUCT_ID.test(productId) || !safeImageKey(key) || !key.startsWith(IMAGE_PREFIX + productId + "/")) {
+      return NextResponse.json({ error: "Invalid product image reference" }, { status: 400 });
+    }
+    await deleteProductImageObject(key);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("DELETE /api/product-images error:", error);
+    return NextResponse.json({ error: "Could not remove product image from storage" }, { status: 500 });
   }
 }
