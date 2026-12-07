@@ -168,42 +168,32 @@ export async function POST(req: Request) {
         );
       }
     } else {
-      await db.insert(appState).values({
+      const created = await db.insert(appState).values({
         id: STATE_ID,
         payload: stampedPayload,
         version: nextVersion,
-      });
-    }
-
-    await writeAuditEntries(actions, actor);
-    return NextResponse.json({ ok: true, version: nextVersion, auditEvents: actions.length });
-  } catch (e) {
-    // Two sessions can both read version 0 before the very first state row exists.
-    // If one creates the row first, return a normal conflict to the other session
-    // instead of exposing a database unique-key error as a generic save failure.
-    const dbError = e && typeof e === "object" && "code" in e ? String(e.code) : "";
-    if (dbError === "23505") {
-      try {
+      }).onConflictDoNothing().returning({ version: appState.version });
+      if (!created.length) {
         const latest = await db
           .select({ payload: appState.payload, version: appState.version })
           .from(appState)
           .where(eq(appState.id, STATE_ID))
           .limit(1);
-        if (latest.length) {
-          return NextResponse.json(
-            {
-              error: "state_conflict",
-              message: "State was created in another session. Reloading to reconcile.",
-              version: latest[0].version,
-              payload: latest[0].payload,
-            },
-            { status: 409 },
-          );
-        }
-      } catch (reconcileError) {
-        console.error("POST /api/state initial-create reconciliation error:", reconcileError);
+        return NextResponse.json(
+          {
+            error: "state_conflict",
+            message: "State was created in another session. Reloading to reconcile.",
+            version: latest.length ? latest[0].version : 0,
+            payload: latest.length ? latest[0].payload : null,
+          },
+          { status: 409 },
+        );
       }
     }
+
+    await writeAuditEntries(actions, actor);
+    return NextResponse.json({ ok: true, version: nextVersion, auditEvents: actions.length });
+  } catch (e) {
     console.error("POST /api/state error:", e);
     return NextResponse.json({ error: "failed to save state" }, { status: 500 });
   }
