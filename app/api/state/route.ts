@@ -178,6 +178,32 @@ export async function POST(req: Request) {
     await writeAuditEntries(actions, actor);
     return NextResponse.json({ ok: true, version: nextVersion, auditEvents: actions.length });
   } catch (e) {
+    // Two sessions can both read version 0 before the very first state row exists.
+    // If one creates the row first, return a normal conflict to the other session
+    // instead of exposing a database unique-key error as a generic save failure.
+    const dbError = e && typeof e === "object" && "code" in e ? String(e.code) : "";
+    if (dbError === "23505") {
+      try {
+        const latest = await db
+          .select({ payload: appState.payload, version: appState.version })
+          .from(appState)
+          .where(eq(appState.id, STATE_ID))
+          .limit(1);
+        if (latest.length) {
+          return NextResponse.json(
+            {
+              error: "state_conflict",
+              message: "State was created in another session. Reloading to reconcile.",
+              version: latest[0].version,
+              payload: latest[0].payload,
+            },
+            { status: 409 },
+          );
+        }
+      } catch (reconcileError) {
+        console.error("POST /api/state initial-create reconciliation error:", reconcileError);
+      }
+    }
     console.error("POST /api/state error:", e);
     return NextResponse.json({ error: "failed to save state" }, { status: 500 });
   }
