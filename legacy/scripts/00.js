@@ -161,10 +161,12 @@ async function flushSave(){
     console.error('[shop360] save outcome uncertain:',e);
     showSaveStatus('error','Save status uncertain — checking server.');
     if(typeof toast==='function')toast('We could not confirm the save. Shop360 is checking the latest server data.');
-    // A network error can happen after the server committed. Never roll back locally
-    // until the server has been queried successfully.
-    const synced=await load();
-    if(synced){saveQueue.length=0;renderAll();}
+    // A network error can happen after the server committed. Keep the attempted
+    // snapshot (or any newer queued snapshot) instead of replacing local work with
+    // a potentially older server response. The user can download it for recovery.
+    if(saveQueue.length===0) saveQueue.push(queued);
+    stateReady=false;
+    showSaveConflictOverlay();
   } finally{
     savePending=false;
     if(saveQueue.length>0&&stateReady) setTimeout(flushSave,0);
