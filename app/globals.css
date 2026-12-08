@@ -3804,3 +3804,8 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 @media (max-width:720px){
   html body .topbar .logout-btn{display:none!important}
 }
+
+
+/* Hide the checkout form while the just-completed sale receipt is presented. */
+html body.pos-sale-receipt-open #posCart,
+html body.pos-sale-receipt-open .pos-mobile-dock{display:none!important}
