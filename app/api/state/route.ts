@@ -8,7 +8,9 @@ import { findCashbookViolation } from "@/lib/cashbook-guard";
 import { findInsufficientFunds } from "@/lib/ledger-guard";
 import { getRoleDefinitions } from "@/lib/role-store";
 import { stampSalesperson } from "@/lib/salesperson";
-import { canRunIntent, normalizeRole } from "@/lib/roles";
+import { normalizeRole } from "@/lib/roles";
+import { checkStatePolicy } from "@/lib/state-policy";
+import { getAppBuild } from "@/lib/app-build";
 
 const STATE_ID = "shop360-blank-test-state-v1";
 
@@ -36,9 +38,9 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
 
   try {
-    let body: { payload?: string; version?: number; intent?: string };
+    let body: { payload?: string; version?: number; intent?: string; build?: string };
     try {
-      body = (await req.json()) as { payload?: string; version?: number; intent?: string };
+      body = (await req.json()) as { payload?: string; version?: number; intent?: string; build?: string };
     } catch {
       return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
     }
@@ -60,13 +62,19 @@ export async function POST(req: Request) {
       );
     }
     const nextState = parsedState as Record<string, unknown>;
+
+    // A tab loaded from an older deploy must reload before it can write.
+    if (body.build !== getAppBuild()) {
+      return NextResponse.json(
+        { error: "app_updated", message: "Shop360 was updated. Reload to continue.", build: getAppBuild() },
+        { status: 409 },
+      );
+    }
+
     const defs = await getRoleDefinitions();
     const role = normalizeRole(user.role, defs.map((d) => d.key));
     if (body.intent === "clear-transactions" && role !== "owner") {
       return NextResponse.json({ error: "Only an owner can clear all transactions" }, { status: 403 });
-    }
-    if (!canRunIntent(role, body.intent ?? "general", defs)) {
-      return NextResponse.json({ error: "Your role cannot perform this action" }, { status: 403 });
     }
 
     const existing = await db
@@ -74,6 +82,29 @@ export async function POST(req: Request) {
       .from(appState)
       .where(eq(appState.id, STATE_ID))
       .limit(1);
+
+    // Permissions come from what the save changes, not from the client's intent label.
+    // The stored payload is the baseline, so a crafted intent cannot widen access.
+    let storedState: Record<string, unknown> | null = null;
+    if (existing.length) {
+      try {
+        const parsed = JSON.parse(existing[0].payload) as unknown;
+        storedState = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+      } catch {
+        storedState = null;
+      }
+    }
+    const policy = checkStatePolicy(role, storedState, nextState, defs);
+    if (!policy.ok) {
+      return NextResponse.json(
+        {
+          error: "forbidden_section",
+          message: `Your role cannot change: ${policy.sections.join(", ")}.`,
+          sections: policy.sections,
+        },
+        { status: 403 },
+      );
+    }
 
     if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 0) {
       return NextResponse.json(

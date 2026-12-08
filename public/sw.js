@@ -1,4 +1,9 @@
-const CACHE = "shop360-shell-v4";
+// Shop360 service worker. Cache names are versioned so a deploy replaces every cached file.
+//   - Navigations (HTML): network first, cached "/" when offline.
+//   - /_next/static/* (content-hashed chunks): cache first, safe because the name changes per build.
+//   - Other /_next/* and all /api/* requests: never cached (business data and build files).
+//   - Other same-origin files (/vendor, /icons, manifest): network first, cached copy when offline.
+const CACHE = "shop360-shell-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -20,23 +25,37 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function store(request, response) {
+  if (response && response.ok) {
+    const copy = response.clone();
+    caches.open(CACHE).then((cache) => cache.put(request, copy));
+  }
+  return response;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Sessions, business data and dev build chunks must never come from the cache.
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")) return;
+  // Sessions and business data always go to the network.
+  if (url.pathname.startsWith("/api/")) return;
+  // Other Next.js internals (dev, RSC payloads) are not cached.
+  if (url.pathname.startsWith("/_next/") && !url.pathname.startsWith("/_next/static/")) return;
+
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => cached || fetch(request).then((response) => store(request, response))),
+    );
+    return;
+  }
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put("/", copy));
-          }
+          if (response.ok) store("/", response.clone());
           return response;
         })
         .catch(() => caches.match("/")),
@@ -45,16 +64,8 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        }),
-    ),
+    fetch(request)
+      .then((response) => store(request, response))
+      .catch(() => caches.match(request)),
   );
 });

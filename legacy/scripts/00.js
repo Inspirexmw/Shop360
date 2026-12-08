@@ -12,7 +12,7 @@ applyFeatureVisibility();setTimeout(applyFeatureVisibility,0);
 let APP_MODE='live';
 const APP_MODE_TEXT={
   live:{pill:'LIVE MODE',sidebar:'Connected to your Neon database. Data syncs across devices.',footer:'Connected to LIVE database',sync:'LIVE · Synced to Neon',settings:'Business records are saved to your Neon database and sync across devices. Team accounts and permissions are managed by the business owner under Team & access. Download regular backups to protect your data.'},
-  offline:{pill:'OFFLINE MODE',sidebar:'Working offline. Changes sync when you reconnect.',footer:'Offline mode',sync:'OFFLINE · Saved on this device',settings:'Business records are saved on this device. They sync to your Neon database when you reconnect.'}
+  offline:{pill:'CONNECTION LOST',sidebar:'Connection lost. Changes are held until the server confirms them.',footer:'Connection lost',sync:'NOT SAVED · Waiting for the connection',settings:'Shop360 cannot reach the server. Changes stay on this screen and are saved once the connection returns. Download a backup if you need a copy now.'}
 };
 function applyAppMode(){const t=APP_MODE_TEXT[APP_MODE]||APP_MODE_TEXT.live;document.querySelectorAll('[data-mode]').forEach(el=>{const v=t[el.getAttribute('data-mode')];if(v!=null)el.textContent=v});document.body.dataset.appMode=APP_MODE}
 function setAppMode(mode){APP_MODE=mode;applyAppMode()}
@@ -134,14 +134,22 @@ async function flushSave(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       cache:'no-store',
-      body:JSON.stringify({payload,version:saveVersion,intent})
+      body:JSON.stringify({payload,version:saveVersion,intent,build:window.SHOP360_BUILD||''})
     });
-    if(r.status===422){
+    if(r.status===409&&(await r.clone().json().catch(()=>({}))).error==='app_updated'){
+      // The page was built before the latest deploy. Keep the snapshot for recovery.
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveStatus('error','Shop360 was updated — reload to continue.');
+      showSaveConflictOverlay('Shop360 was updated while this page was open. Download a recovery copy, then reload Shop360 to continue. Your unsaved changes are not written by this old page.');
+      return;
+    }
+    if(r.status===422||r.status===403){
       const j=await r.json().catch(()=>({}));
       const cbRule=j.error==='cashbook_rule';
-      showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):(j.message||'This change was rejected by a business rule.'));
-      if(typeof toast==='function')toast(j.message||'This change was not saved. Review the business rule and try again.');
-      // A 422 is a definitive rejection, so the attempted snapshot was not saved.
+      showSaveStatus('error',cbRule?(j.message||'This Cashbook change is not allowed.'):(j.message||'This change was rejected.'));
+      if(typeof toast==='function')toast(j.message||'This change was not saved.');
+      // A 422 or 403 is a definitive rejection, so the attempted snapshot was not saved.
       // If no edits were made while the request was in flight, safely reload the
       // authoritative state to undo that rejected optimistic change.
       const changedDuringRequest=(window._stateRev||0)!==requestStateRev;
@@ -203,7 +211,7 @@ function persist(intent){
 }
 function migrateSingleShop(){state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('stage30-single-shop-v89'))return;state.products.forEach(p=>(p.variants||[]).forEach(v=>{v.shop=Math.max(0,Number(v.shop)||0);v.warehouse=0;v.batches=Array.isArray(v.batches)?v.batches:[];let excess=v.batches.reduce((n,b)=>n+Math.max(0,Number(b.qty)||0),0)-v.shop;for(let i=v.batches.length-1;i>=0&&excess>0;i--){const b=v.batches[i],take=Math.min(excess,Math.max(0,Number(b.qty)||0));b.qty-=take;excess-=take;}v.batches=v.batches.filter(b=>(Number(b.qty)||0)>0)}));state.transfers=(state.transfers||[]).filter(t=>t.id!=='TR-008');state.activity=(state.activity||[]).filter(a=>a.ref!=='TR-008');state.migrations.push('stage30-single-shop-v89');}
 function ensureCustomerCollectionCashbook(){state.cashbook=state.cashbook||[];state.migrations=Array.isArray(state.migrations)?state.migrations:[];if(state.migrations.includes('customer-collections-cashbook-v1'))return;const add=(cid,date,time,method,amount,customer,source)=>{if(!(+amount>0)||state.cashbook.some(e=>e.customerCollectionId===cid))return;state.cashbook.push({id:nextCb(),date,time:time||'',dir:'in',cat:'Customer collection',amount:+amount,method:method||'Cash',note:cid+' · '+(customer||'Walk-in'),customerCollectionId:cid,sourceTransactionId:source||''})};txns().forEach(tx=>{const s=tx.s0||{};if((s.depositMethod||s.paymentMethod)==='Lay-by')return;const a=+(s.cashReceived!=null?s.cashReceived:((+s.paid||0)-(+s.storeCreditUsed||0)));add('CC-SALE-'+tx.id,tx.date,tx.time,s.depositMethod||s.paymentMethod,a,tx.customer,tx.id)});(state.payments||[]).filter(p=>p.method!=='Customer store credit'&&!p.storeCreditUsed&&+p.amount>0).forEach(p=>add('CC-PAY-'+p.id,p.date,p.time,p.method,p.amount,(txns().find(x=>x.id===p.txnId)||{}).customer,p.txnId));(state.layaways||[]).forEach(l=>(l.payments||[]).forEach((x,i)=>{if(x.method!=='Customer store credit'&&+x.amount>0)add('CC-LAY-'+l.id+'-'+i,x.date,x.time,x.method,x.amount,l.customer,l.id)}));state.migrations.push('customer-collections-cashbook-v1');}
-function showSaveConflictOverlay(){
+function showSaveConflictOverlay(message){
   let overlay=document.getElementById('shop360-state-load-blocker');
   if(!overlay){
     overlay=document.createElement('div');
@@ -211,7 +219,7 @@ function showSaveConflictOverlay(){
     overlay.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(15,23,42,.96);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
     document.body.appendChild(overlay);
   }
-  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 paused saving to protect your changes</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">Shop360 could not safely reconcile your local changes with the latest server data. Editing and automatic saving are paused so your work is not overwritten. Download a recovery copy before reloading Shop360.</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
+  overlay.innerHTML='<div style="max-width:460px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Shop360 paused saving to protect your changes</div><div style="font-size:14px;line-height:1.6;opacity:.9;margin-bottom:18px">'+(message||'Shop360 could not safely reconcile your local changes with the latest server data. Editing and automatic saving are paused so your work is not overwritten. Download a recovery copy before reloading Shop360.')+'</div><button id="shop360-download-pending" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Download unsynced changes</button></div>';
   const button=document.getElementById('shop360-download-pending');
   if(button)button.addEventListener('click',()=>{
     const pending=saveQueue.length?saveQueue[saveQueue.length-1]:null;
@@ -227,7 +235,7 @@ function showSaveConflictOverlay(){
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
 }
-function showStateLoadOverlay(failed){
+function showStateLoadOverlay(failed,text){
   let overlay=document.getElementById('shop360-state-load-blocker');
   if(!overlay){
     overlay=document.createElement('div');
@@ -236,7 +244,7 @@ function showStateLoadOverlay(failed){
     document.body.appendChild(overlay);
   }
   overlay.innerHTML=failed
-    ? '<div style="max-width:420px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Business data could not be verified</div><div style="font-size:14px;line-height:1.6;opacity:.85;margin-bottom:20px">Shop360 has blocked editing to protect your records. Check your connection and reload before continuing.</div><button id="shop360-state-reload" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Reload Shop360</button></div>'
+    ? '<div style="max-width:420px"><div style="font-size:18px;font-weight:700;margin-bottom:10px">Business data could not be verified</div><div style="font-size:14px;line-height:1.6;opacity:.85;margin-bottom:20px">'+(text||'Shop360 has blocked editing to protect your records. Check your connection and reload before continuing.')+'</div><button id="shop360-state-reload" style="border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer">Reload Shop360</button></div>'
     : '<div style="font-size:15px;font-weight:600">Loading your latest business data…</div>';
   const button=document.getElementById('shop360-state-reload');
   if(button)button.addEventListener('click',()=>location.reload());
@@ -276,8 +284,12 @@ async function load(reconcileAttempt=0){
         method:'POST',
         headers:{'Content-Type':'application/json'},
         cache:'no-store',
-        body:JSON.stringify({payload:migratedPayload,version:saveVersion,intent:'general'})
+        body:JSON.stringify({payload:migratedPayload,version:saveVersion,intent:'general',build:window.SHOP360_BUILD||''})
       });
+      if(migrationResponse.status===409){
+        const mj=await migrationResponse.clone().json().catch(()=>({}));
+        if(mj.error==='app_updated') throw new Error('app_updated');
+      }
       if(migrationResponse.status===409&&reconcileAttempt<1){
         // Another session completed a write first. Reload its authoritative
         // state and re-run only migrations whose markers are still absent.
@@ -298,6 +310,10 @@ async function load(reconcileAttempt=0){
   }catch(e){
     console.error('[shop360] initial state load failed:',e);
     stateReady=false;
+    if(e&&e.message==='app_updated'){
+      showStateLoadOverlay(true,'Shop360 was updated since this page opened. Reload to continue.');
+      return false;
+    }
     showStateLoadOverlay(true);
     showSaveStatus('error','Unable to load business data — editing disabled.');
     return false;
@@ -1170,7 +1186,7 @@ function downloadDaily(){pdfDailyRun('download')}
 function openReceipt(id){const t=txns().find(x=>x.id===id);if(!t)return;document.getElementById('modalTitle').textContent='Receipt '+t.id;document.getElementById('modalBody').innerHTML=receiptHTML(t)+`<div class="form-actions"><button class="btn secondary" onclick="closeModal()">Close</button><button class="btn secondary" onclick="shareReceiptModal()" title="Share receipt as PDF" aria-label="Share receipt as PDF" style="display:inline-flex;align-items:center;gap:6px"><svg class='ui-icon' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' focusable='false'><path d='M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7'/><path d='M16 6l-4-4-4 4'/><path d='M12 2v13'/></svg> Share</button><button class="btn primary" onclick="printReceipt('${t.id}')">🖨 Print receipt</button></div>`;document.getElementById('modalBackdrop').classList.add('show')}
 function printHTML(h){const w=window.open('','_blank','width=420,height=720');if(!w){toast('Please allow pop-ups to print this receipt.');return}const styles=Array.from(document.querySelectorAll('link[rel="stylesheet"],style')).map(x=>x.outerHTML).join('');w.addEventListener('load',async()=>{try{await Promise.all(Array.from(w.document.images).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})));if(w.document.fonts?.ready)await w.document.fonts.ready;w.focus();w.print()}catch(err){toast('Receipt print could not be prepared. Please try again.')}},{once:true});w.document.open();w.document.write('<!doctype html><html><head><meta charset="utf-8"><base href="'+location.origin+'/"><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'<style>@page{size:80mm auto;margin:3mm}html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.receipt{width:72mm;max-width:72mm;margin:0 auto;border:0!important;box-shadow:none!important}.form-actions,button{display:none!important}</style></head><body>'+h+'</body></html>');w.document.close();w.addEventListener('afterprint',()=>w.close(),{once:true});setTimeout(()=>{if(!w.closed)w.close()},120000)}
 function printReceipt(id){const t=txns().find(x=>x.id===id);if(t)printHTML(receiptHTML(t))}
-async function resetDemo(){if(!confirm('Erase ALL data (products, stock, sales, customers, orders) and start completely blank? Download a backup first if you need anything from it. This also removes automatic local snapshots.'))return;try{await fetch('/api/state',{method:'DELETE'})}catch(e){}location.reload()}
+async function resetDemo(){if(!confirm('Erase ALL data (products, stock, sales, customers, orders) and start completely blank? Download a backup first if you need anything from it. This also removes automatic local snapshots.'))return;try{const dr=await fetch('/api/state',{method:'DELETE'});if(dr.ok){try{localStorage.removeItem(SNAP_KEY)}catch(e){}}}catch(e){}location.reload()}
 const unitWord=(pid,q)=>{const u=catOf(productById(pid)?.category)?.unit||'pairs';return q===1?u.replace(/s$/,''):u};
 function norm(){layMigrate();state.sales.forEach(s=>{if(s.paymentMethod==='Lay-buy')s.paymentMethod='Lay-by'});const map={Formal:'Formal Shoes',Sandals:'Slides',Heels:'Ladies Heels'};state.products.forEach(p=>{p.category=map[p.category]||p.category;p.model=p.model||p.name;p.variants.forEach(v=>{v.shop=Number(v.shop)||0;v.warehouse=Number(v.warehouse)||0})});if(!Array.isArray(state.categories))state.categories=[];if(!state.migrations.includes('acc')){state.migrations.push('acc')}state.categories.forEach(c=>c.models=c.models||[]);state.products.forEach(p=>{const c=state.categories.find(x=>x.name===p.category);if(c&&!c.models.some(m=>m.name===p.model))c.models.push({name:p.model,subs:[]});if(p.brand&&p.brand!=='Unbranded'&&!state.brands.includes(p.brand))state.brands.push(p.brand)})}
 const catOf=n=>state.categories.find(c=>c.name===n)||state.categories[0];
@@ -1672,10 +1688,23 @@ function sanitizeEmoji(v){return String(v||'').replace(/[<>&"'`]/g,'').replace(/
 function saveProductEmoji(id){const p=productById(id);if(!p)return;const v=sanitizeEmoji(document.getElementById('productEmojiInput')?.value);if(v)p.emoji=v;else delete p.emoji;persist();renderAll();toast(v?'Emoji updated on POS and inventory.':'Emoji reset to automatic.');viewProduct(id)}
 function catValue(){const o={};state.products.forEach(p=>o[p.category]=(o[p.category]||0)+totalPairs(p)*p.cost);return o}
 const BK_KEYS=['products','sales','categories','brands','payments','refunds','orders','customers','layaways','receivings','transfers','activity','migrations','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'];
-const snaps=()=>[];
-function snapDaily(tag){}
+const SNAP_KEY='shop360-local-snapshots-v1',BK_KEY='shop360-last-backup-v1',SNAP_MAX=10;
+const snaps=()=>{try{const v=JSON.parse(localStorage.getItem(SNAP_KEY)||'[]');return Array.isArray(v)?v.filter(x=>x&&typeof x.json==='string'):[]}catch(e){return []}};
+function writeSnaps(list){for(;;){try{localStorage.setItem(SNAP_KEY,JSON.stringify(list));return true}catch(e){if(list.length<=1)return false;list=list.slice(0,-1)}}}
+// Keeps up to SNAP_MAX copies in this browser. Untagged copies are taken once per day;
+// tagged copies (before a restore or clear) are always kept.
+function snapDaily(tag){
+  if(!stateReady)return;
+  try{
+    const today=todayKey(),list=snaps();
+    if(!tag&&list.some(x=>x.date===today&&!x.tag))return;
+    const d=new Date();
+    const entry={date:today,time:pad(d.getHours())+':'+pad(d.getMinutes()),tag:tag||'',json:JSON.stringify(state),products:(state.products||[]).length,sales:(state.sales||[]).length};
+    if(!writeSnaps([entry,...list].slice(0,SNAP_MAX)))console.warn('[Shop360] Local copy could not be stored because browser storage is full.');
+  }catch(e){console.warn('[Shop360] Local copy failed:',e)}
+}
 function dl(name,text,type){const u=URL.createObjectURL(new Blob([text],{type:type||'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function exportBackup(){const d=new Date(),payload={app:'Shop360',format:2,schemaVersion:2,exported:d.toISOString(),state:JSON.parse(JSON.stringify(state))};dl(`Shop360-backup-${todayKey()}-${pad(d.getHours())}${pad(d.getMinutes())}.json`,JSON.stringify(payload,null,2));backupLabel();toast('Backup file prepared. Check your downloads and save a second copy somewhere safe.');if(document.getElementById('bkStatus'))openBackup()}
+function exportBackup(){const d=new Date(),payload={app:'Shop360',format:2,schemaVersion:2,exported:d.toISOString(),state:JSON.parse(JSON.stringify(state))};try{localStorage.setItem(BK_KEY,d.toISOString())}catch(e){}dl(`Shop360-backup-${todayKey()}-${pad(d.getHours())}${pad(d.getMinutes())}.json`,JSON.stringify(payload,null,2));backupLabel();toast('Backup file prepared. Check your downloads and save a second copy somewhere safe.');if(document.getElementById('bkStatus'))openBackup()}
 function exportSalesCSV(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Date','Time','Receipt','Customer','Item','Colour','Size','Qty','Unit price','Line total','Payment','Status']];state.sales.forEach(s=>{const p=productById(s.productId),v=variantBySku(p,s.variantSku);rows.push([s.date,s.time||'',s.id,s.customer||'',p?.name||'',v?.color||'',v?.size??'',s.qty,s.unitPrice??p?.price??'',s.total,s.paymentMethod||'',stOf(s.transactionId||s.id)])});dl(`Shop360-sales-${todayKey()}.csv`,rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv')}
 function costFix(){if(!state.migrations.includes('cost2')){state.orders.forEach(o=>{if(!o.lines)return;const ex=(+o.extra||0)/(o.lines.reduce((n,l)=>n+l.qty,0)||1);o.lines.forEach(l=>{const unit=Math.round((l.unitCost*o.rate+ex)*10000)/10000,p=state.products.find(x=>x.name===(l.sub||l.model)&&x.category===l.category);if(p){p.variants.forEach(v=>(v.batches||[]).forEach(b=>{if(b.ref==='Order '+o.id)b.cost=unit}));recalcCost(p)}})});state.migrations.push('cost2')}}
 function validBackupState(st){if(!st||typeof st!=='object'||Array.isArray(st)||!Array.isArray(st.products)||!Array.isArray(st.sales))return false;const arrays=['products','sales','categories','brands','payments','refunds','orders','customers','layaways','receivings','transfers','activity','migrations','suppliers','stocktakes','cashbook','expCats','recons','exCats','accounts','accountTransfers','exchanges','customerCredits'];return arrays.every(k=>st[k]===undefined||Array.isArray(st[k]))&&st.products.every(p=>p&&typeof p==='object'&&Array.isArray(p.variants))&&st.sales.every(x=>x&&typeof x==='object')}
@@ -1689,7 +1718,7 @@ This REPLACES everything currently in the system. A safety copy of today's data 
 function restoreSnap(i){const s=snaps()[i];if(!s)return;if(!confirm(`Restore the copy from ${fmtDate(s.date)} ${s.time}?
 
 This REPLACES the current data. A safety copy of today's data is kept first.`))return;let st;try{st=JSON.parse(s.json)}catch(e){toast('This local snapshot is damaged and cannot be restored.');return}if(!validBackupState(st)){toast('This local snapshot is incomplete and cannot be restored.');return}if(applyBackup(st)){closeModal();toast('Restored from '+fmtDate(s.date)+'.')}}
-const lastBk=()=>'';
+const lastBk=()=>{try{return localStorage.getItem(BK_KEY)||''}catch(e){return ''}};
 const bkDue=()=>{const l=lastBk();return !l||Date.now()-new Date(l).getTime()>864e5};
 function backupLabel(){const b=document.getElementById('backupStatus');if(!b)return;const l=lastBk();b.className='backup-status'+(bkDue()?' is-due':'');b.textContent=!l?'No backup file downloaded yet.':bkDue()?'Backup due. Last download was more than a day ago.':'Last backup downloaded '+fmtDate(l.slice(0,10))+' '+l.slice(11,16)+' (UTC).'}
 function wipeInventory(){state.products=[];['sales','payments','refunds','layaways','orders','receivings','transfers','activity'].forEach(k=>state[k]=[]);state.notifRead={};}
