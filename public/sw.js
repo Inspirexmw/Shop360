@@ -1,9 +1,9 @@
 // Shop360 service worker. Cache names are versioned so a deploy replaces every cached file.
 //   - Navigations (HTML): network first, cached "/" when offline.
-//   - /_next/static/* (content-hashed chunks): cache first, safe because the name changes per build.
+//   - /_next/static/* and /legacy/<build>/* (content-hashed or build-keyed): cache first.
 //   - Other /_next/* and all /api/* requests: never cached (business data and build files).
 //   - Other same-origin files (/vendor, /icons, manifest): network first, cached copy when offline.
-const CACHE = "shop360-shell-v5";
+const CACHE = "shop360-shell-v6";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -44,7 +44,8 @@ self.addEventListener("fetch", (event) => {
   // Other Next.js internals (dev, RSC payloads) are not cached.
   if (url.pathname.startsWith("/_next/") && !url.pathname.startsWith("/_next/static/")) return;
 
-  if (url.pathname.startsWith("/_next/static/")) {
+  // /legacy/<build>/<file> is keyed by build id, so a cached copy never goes stale.
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/legacy/")) {
     event.respondWith(
       caches.match(request).then((cached) => cached || fetch(request).then((response) => store(request, response))),
     );

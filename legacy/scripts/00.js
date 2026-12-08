@@ -255,7 +255,12 @@ async function load(reconcileAttempt=0){
   stateReady=false;
   showStateLoadOverlay(false);
   try{
-    const r=await fetch('/api/state',{cache:'no-store'});
+    // The first load reuses the request FlowManager started at page open (see components/FlowManager.tsx).
+    // It is used once. A 401 there means the session was not valid yet, so fetch again.
+    const prefetch=window.__shop360StatePrefetch;
+    window.__shop360StatePrefetch=null;
+    let r=prefetch?await prefetch:null;
+    if(!r||!r.ok) r=await fetch('/api/state',{cache:'no-store'});
     if(!r.ok) throw new Error('state load failed '+r.status);
     const j=await r.json();
     if(!j||!Number.isInteger(j.version)||j.version<0) throw new Error('invalid state version in server response');

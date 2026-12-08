@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { normalizeRole, type RbacPolicy } from "@/lib/roles";
 
-type LegacyScript = { id: string | null; code: string };
+type LegacyScript = { id: string | null; code?: string; src?: string };
 type RbacWindow = Window & {
   SHOP360_ROLE?: string;
   SHOP360_RBAC?: RbacPolicy;
@@ -43,7 +43,14 @@ export default function Shop360App({
     for (const s of scripts) {
       const el = document.createElement("script");
       if (s.id) el.id = s.id;
-      el.textContent = s.code;
+      if (s.src) {
+        // Dynamically inserted scripts run as soon as they load unless async is off.
+        // Turning it off keeps the original document order.
+        el.src = s.src;
+        el.async = false;
+      } else {
+        el.textContent = s.code ?? "";
+      }
       document.body.appendChild(el);
     }
     if (user) {

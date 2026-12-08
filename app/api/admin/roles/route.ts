@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { customRoles, users } from "@/db/schema";
 import { currentUser } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
-import { getRoleDefinitions } from "@/lib/role-store";
+import { getRoleDefinitions, invalidateRbacPolicyCache } from "@/lib/role-store";
 import { MODULES, normalizeRole, OWNER_ONLY_MODULES, type ModuleKey } from "@/lib/roles";
 
 const MODULE_KEYS = MODULES.map((m) => m.key);
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
       .values({ id, name, description, modules })
       .returning();
 
+    invalidateRbacPolicyCache();
     await recordAudit(
       {
         action: "roles.create",
@@ -142,6 +143,7 @@ export async function PATCH(req: Request) {
       })
       .returning();
 
+    invalidateRbacPolicyCache();
     await recordAudit(
       {
         action: "roles.update",
@@ -197,6 +199,7 @@ export async function DELETE(req: Request) {
     } else {
       await db.delete(customRoles).where(eq(customRoles.id, id));
     }
+    invalidateRbacPolicyCache();
     await recordAudit(
       {
         action: "roles.delete",

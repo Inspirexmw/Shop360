@@ -17,11 +17,13 @@ export default async function Page() {
   const markup = fs.readFileSync(path.join(legacyDir, "body.html"), "utf-8");
 
   // The build id goes first so every later script and save request can read it.
+  // The legacy scripts load from /legacy/<build>/<file>, which browsers cache per build.
+  const build = getAppBuild();
   const scripts = [
-    { id: "shop360-build", code: `window.SHOP360_BUILD=${JSON.stringify(getAppBuild())};` },
+    { id: "shop360-build", code: `window.SHOP360_BUILD=${JSON.stringify(build)};` },
     ...meta.scripts.map((s) => ({
       id: s.id,
-      code: fs.readFileSync(path.join(legacyDir, "scripts", s.file), "utf-8"),
+      src: `/legacy/${build}/${encodeURIComponent(s.file)}`,
     })),
   ];
 

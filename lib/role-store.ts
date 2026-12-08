@@ -67,6 +67,20 @@ export async function getRoleKeys(): Promise<string[]> {
   return (await getRoleDefinitions()).map((d) => d.key);
 }
 
+// The page reads this policy on every request, to render the navigation. A short-lived
+// cache keeps that read off the database. Server-side checks always call getRoleDefinitions
+// directly, so this cache never decides what a request is allowed to do.
+const POLICY_TTL_MS = 30_000;
+let policyCache: { at: number; policy: RbacPolicy } | null = null;
+
 export async function getRbacPolicy(): Promise<RbacPolicy> {
-  return buildPolicy(await getRoleDefinitions());
+  if (policyCache && Date.now() - policyCache.at < POLICY_TTL_MS) return policyCache.policy;
+  const policy = buildPolicy(await getRoleDefinitions());
+  policyCache = { at: Date.now(), policy };
+  return policy;
+}
+
+// Call after any role write so this instance shows the change at once.
+export function invalidateRbacPolicyCache() {
+  policyCache = null;
 }
