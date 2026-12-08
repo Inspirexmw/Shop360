@@ -1081,7 +1081,7 @@ function saveProductDetails(e,id){
  cat.models=Array.isArray(cat.models)?cat.models:[];
  let modelEntry=cat.models.find(m=>normName(m.name)===normName(model));
  if(!modelEntry)cat.models.push({name:model,subs:[]});
- if(oldCategory&&oldModel&&normName(oldCategory)!==normName(category)||normName(oldModel)!==normName(model)){
+ if(oldCategory&&oldModel&&(normName(oldCategory)!==normName(category)||normName(oldModel)!==normName(model))){
    const oldCat=state.categories.find(c=>normName(c.name)===normName(oldCategory));
    if(oldCat){const stillUsed=state.products.some(x=>x.id!==p.id&&normName(x.category)===normName(oldCategory)&&normName(x.model||x.name)===normName(oldModel));if(!stillUsed)oldCat.models=(oldCat.models||[]).filter(m=>normName(m.name)!==normName(oldModel))}
  }
