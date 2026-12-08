@@ -3799,3 +3799,8 @@ body:has(.modal-backdrop.show) #page-pos .pos-mobile-dock{display:none!important
 @media (min-width:721px){
   html body:has(#modalBackdrop.show) .topbar{visibility:hidden!important;pointer-events:none!important}
 }
+
+/* Mobile: the top bar logout icon is removed. Sign-out stays on the Account page. */
+@media (max-width:720px){
+  html body .topbar .logout-btn{display:none!important}
+}
