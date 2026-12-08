@@ -70,7 +70,7 @@ function openRoleForm(key){
   const current=key?(window.__shop360RoleDefs||[]).find(r=>r.key===key):null;
   if(key&&!current){toast('Category not found.');return}
   const checked=current?(current.modules||[]):[];
-  const GROUPS=[['General',['dashboard','account']],['Sales',['pos','sales','daily','customers','layaway']],['Stock',['inventory','receiving','orders','suppliers']],['Finance',['finance','reports']],['Administration',['team','audit','settings']]];
+  const GROUPS=[['General',['dashboard','account']],['Sales',['pos','sales','daily','customers','layaway']],['Inventory',['inventory','orders','receiving','barcodes']],['Suppliers',['suppliers']],['Finance',['finance','reports']],['Administration',['team','audit','settings']]];
   const byKey=Object.fromEntries(all.map(m=>[m.key,m]));const placed=new Set();
   const groupHTML=GROUPS.map(([title,keys])=>{const items=keys.map(k=>byKey[k]).filter(Boolean);items.forEach(m=>placed.add(m.key));return items.length?modGroup(title,items,checked):''}).join('');
   const rest=all.filter(m=>!placed.has(m.key));
