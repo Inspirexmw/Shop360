@@ -6,6 +6,7 @@
 // rules do not understand fall back to "settings" (fail closed).
 
 import { canRunIntent, type RoleDefinition } from "@/lib/roles";
+import { hasSettingsDefault, SETTINGS_DEFAULTS } from "@/lib/settings-defaults";
 
 type Json = unknown;
 type Obj = Record<string, unknown>;
@@ -37,8 +38,10 @@ const ARRAY_RULES: Record<string, { edit: string; add?: string }> = {
   orders: { edit: "orders" },
 };
 
-// Variant fields that describe stock levels or barcodes (the cashier's sale and
-// lay-by flow changes these, so they need the "sales" intent, not "inventory").
+// Variant fields that describe stock levels or barcodes. The cashier's sale and lay-by
+// flow changes stock, so it needs "sales" intent, but only when the stock change is
+// justified by a matching sale, refund or lay-by (see findUnjustifiedStock). Barcodes are
+// changed only by an owner or manager ("inventory"), except filling in a missing one.
 const VARIANT_STOCK_KEYS = ["shop", "warehouse", "batches"];
 const VARIANT_BARCODE_KEYS = ["barcode"];
 
@@ -164,7 +167,14 @@ function productSections(prevRaw: unknown, nextRaw: unknown, out: Set<string>) {
           break;
         }
         if (VARIANT_STOCK_KEYS.some((f) => stableSig(va[f]) !== stableSig(vb[f]))) stockChanged = true;
-        if (VARIANT_BARCODE_KEYS.some((f) => stableSig(va[f]) !== stableSig(vb[f]))) barcodeChanged = true;
+        if (VARIANT_BARCODE_KEYS.some((f) => stableSig(va[f]) !== stableSig(vb[f]))) {
+          // Changing a barcode that is already set is an inventory edit. Filling in a missing one is sales.
+          if (hasText(va.barcode)) {
+            needInventory = true;
+            break;
+          }
+          barcodeChanged = true;
+        }
       }
     }
     if (!needInventory && stableSig(a.cost) !== stableSig(b.cost) && !stockChanged) {
@@ -187,14 +197,20 @@ function settingsSections(prevRaw: unknown, nextRaw: unknown, out: Set<string>) 
     const b = next[k];
     if (stableSig(a) === stableSig(b)) continue;
     if (a === undefined) {
-      // A key added by a newer default value (for example a new setting default) must not
-      // block a cashier's load-time migration save. Changing or removing values still needs settings.
-      addSection(out, "settings", "general");
+      // A key the app adds with its default value (for example a newer default) must not
+      // block a cashier's load-time migration save. Any other new key needs settings.
+      const isDefault = hasSettingsDefault(k) && stableSig(b) === stableSig(SETTINGS_DEFAULTS[k]);
+      if (GENERAL_SETTINGS_KEYS.includes(k) || isDefault) addSection(out, "settings", "general");
+      else addSection(out, "settings", "settings");
       continue;
     }
     if (GENERAL_SETTINGS_KEYS.includes(k)) addSection(out, "settings", "general");
     else addSection(out, "settings", "settings");
   }
+}
+
+function hasText(v: unknown): boolean {
+  return v !== undefined && v !== null && String(v).trim() !== "";
 }
 
 function sameOrEmpty(a: unknown, b: unknown): boolean {
@@ -247,13 +263,153 @@ export function requiredPolicyForSave(prevPayload: Obj | null, nextPayload: Obj)
   });
 }
 
+// Stock levels are only "sales" work when each change is explained by a sale, a restocking
+// refund, or a lay-by hold or release. Returns the variant keys ("productId|sku") whose
+// shop or warehouse change is not explained. A non-empty result means the change needs
+// "inventory" intent. Fails closed: unexpected shapes return a marker key.
+//
+// Known limits: removed sale rows are ignored (so deleting a sale is blocked for cashiers),
+// batch quantities and costs are not verified, and pending load-time migrations
+// (such as stage30-single-shop-v89, which sets warehouse to 0) need an owner to load first.
+const STOCK_SHAPE_ERROR = "invalid-stock-shape";
+
+function num(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+// Items present in `next` that have no match in `prev` (multiset difference).
+function addedItemsOf(prev: unknown[], next: unknown[]): unknown[] {
+  const count = new Map<string, number>();
+  for (const item of prev) {
+    const sig = stableSig(item);
+    count.set(sig, (count.get(sig) ?? 0) + 1);
+  }
+  const added: unknown[] = [];
+  for (const item of next) {
+    const sig = stableSig(item);
+    const left = count.get(sig) ?? 0;
+    if (left > 0) count.set(sig, left - 1);
+    else added.push(item);
+  }
+  return added;
+}
+
+const variantKey = (productId: unknown, sku: unknown) => `${String(productId)}|${String(sku)}`;
+
+// Shop and warehouse counts per variant, or null when the products list has an unexpected shape.
+function stockLevels(products: unknown): Map<string, { shop: number; warehouse: number }> | null {
+  const out = new Map<string, { shop: number; warehouse: number }>();
+  for (const p of arrayOf(products)) {
+    if (!isObj(p) || p.id === undefined || p.id === null) return null;
+    for (const v of arrayOf(p.variants)) {
+      if (!isObj(v) || v.sku === undefined || v.sku === null) return null;
+      const key = variantKey(p.id, v.sku);
+      if (out.has(key)) return null;
+      out.set(key, { shop: num(v.shop) ?? 0, warehouse: num(v.warehouse) ?? 0 });
+    }
+  }
+  return out;
+}
+
+// Quantities each variant is holding for active or completed lay-bys.
+function heldByLayaways(layaways: unknown): Map<string, number> | null {
+  const out = new Map<string, number>();
+  for (const l of arrayOf(layaways)) {
+    if (!isObj(l)) return null;
+    if (l.status !== "Active" && l.status !== "Completed") continue;
+    for (const it of arrayOf(l.items)) {
+      if (!isObj(it)) return null;
+      const qty = num(it.qty);
+      if (qty === null) return null;
+      const key = variantKey(it.productId, it.sku);
+      out.set(key, (out.get(key) ?? 0) + qty);
+    }
+  }
+  return out;
+}
+
+export function findUnjustifiedStock(prevPayload: Obj | null, nextPayload: Obj): string[] {
+  const prev: Obj = prevPayload ?? {};
+  const next: Obj = nextPayload;
+  const prevLevels = stockLevels(prev.products);
+  const nextLevels = stockLevels(next.products);
+  if (!prevLevels || !nextLevels) return [STOCK_SHAPE_ERROR];
+
+  const expected = new Map<string, { shop: number; warehouse: number }>();
+  const bad = new Set<string>();
+  const addExpected = (key: string, field: "shop" | "warehouse", qty: number) => {
+    const e = expected.get(key) ?? { shop: 0, warehouse: 0 };
+    e[field] += qty;
+    expected.set(key, e);
+  };
+
+  // New sales rows. Lay-by completion rows (with layId) do not move stock: the hold did that.
+  const newSales = addedItemsOf(arrayOf(prev.sales), arrayOf(next.sales));
+  for (const row of newSales) {
+    if (!isObj(row)) return [STOCK_SHAPE_ERROR];
+    if (hasText(row.layId)) continue;
+    const qty = num(row.qty);
+    const loc = String(row.location ?? "").toLowerCase();
+    if (qty === null || (loc !== "shop" && loc !== "warehouse")) {
+      bad.add(variantKey(row.productId, row.variantSku));
+      continue;
+    }
+    addExpected(variantKey(row.productId, row.variantSku), loc, -qty);
+  }
+
+  // Sale rows of a transaction, in the order the refund's line indexes refer to them.
+  const salesRowsOf = (txnId: unknown) =>
+    arrayOf(next.sales).filter((s) => isObj(s) && String((s.transactionId || s.id) ?? "") === String(txnId));
+
+  // New refunds that restock items put them back on the shop floor.
+  const newRefunds = addedItemsOf(arrayOf(prev.refunds), arrayOf(next.refunds));
+  for (const r of newRefunds) {
+    if (!isObj(r)) return [STOCK_SHAPE_ERROR];
+    if (r.restock !== true) continue;
+    const rows = salesRowsOf(r.txnId);
+    for (const x of arrayOf(r.lines)) {
+      const n = isObj(x) ? num(x.n) : null;
+      const qty = isObj(x) ? num(x.qty) : null;
+      const line = n !== null && n >= 0 ? rows[n] : undefined;
+      if (!isObj(line) || qty === null) {
+        bad.add(`refund:${String(r.id ?? r.txnId)}`);
+        continue;
+      }
+      addExpected(variantKey(line.productId, line.variantSku), "shop", qty);
+    }
+  }
+
+  // Lay-by holds move stock from shop to held, and back on cancel.
+  const heldPrev = heldByLayaways(prev.layaways);
+  const heldNext = heldByLayaways(next.layaways);
+  if (!heldPrev || !heldNext) return [STOCK_SHAPE_ERROR];
+  for (const key of new Set([...heldPrev.keys(), ...heldNext.keys()])) {
+    const delta = (heldNext.get(key) ?? 0) - (heldPrev.get(key) ?? 0);
+    if (delta !== 0) addExpected(key, "shop", -delta);
+  }
+
+  // Compare the actual change with the explained change for every variant.
+  for (const key of new Set([...prevLevels.keys(), ...nextLevels.keys(), ...expected.keys()])) {
+    const a = prevLevels.get(key) ?? { shop: 0, warehouse: 0 };
+    const b = nextLevels.get(key) ?? { shop: 0, warehouse: 0 };
+    const e = expected.get(key) ?? { shop: 0, warehouse: 0 };
+    const same = (x: number, y: number) => Math.abs(x - y) < 1e-9;
+    if (!same(b.shop - a.shop, e.shop) || !same(b.warehouse - a.warehouse, e.warehouse)) bad.add(key);
+  }
+  return [...bad];
+}
+
 export function checkStatePolicy(
   role: string,
   prevPayload: Obj | null,
   nextPayload: Obj,
   defs?: readonly RoleDefinition[],
 ): PolicyResult {
-  const requirements = requiredPolicyForSave(prevPayload, nextPayload);
+  const requirements: PolicyRequirement[] = requiredPolicyForSave(prevPayload, nextPayload);
+  if (!canRunIntent(role, "inventory", defs) && findUnjustifiedStock(prevPayload, nextPayload).length) {
+    requirements.push({ section: "products", intent: "inventory" });
+  }
   const denied = requirements.filter((r) => !canRunIntent(role, r.intent, defs));
   if (!denied.length) return { ok: true };
   return {

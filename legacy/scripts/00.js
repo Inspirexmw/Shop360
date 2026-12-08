@@ -9,15 +9,6 @@ const SHOP_DEFAULTS=JSON.parse(JSON.stringify(SHOP));
 const FEATURES={expiry:false,starterTemplates:false};
 function applyFeatureVisibility(){const c=document.getElementById('productSetupCard');if(c)c.style.display=FEATURES.starterTemplates?'':'none'}
 applyFeatureVisibility();setTimeout(applyFeatureVisibility,0);
-let APP_MODE='live';
-const APP_MODE_TEXT={
-  live:{pill:'LIVE MODE',sidebar:'Connected to your Neon database. Data syncs across devices.',footer:'Connected to LIVE database',sync:'LIVE · Synced to Neon',settings:'Business records are saved to your Neon database and sync across devices. Team accounts and permissions are managed by the business owner under Team & access. Download regular backups to protect your data.'},
-  offline:{pill:'CONNECTION LOST',sidebar:'Connection lost. Changes are held until the server confirms them.',footer:'Connection lost',sync:'NOT SAVED · Waiting for the connection',settings:'Shop360 cannot reach the server. Changes stay on this screen and are saved once the connection returns. Download a backup if you need a copy now.'}
-};
-function applyAppMode(){const t=APP_MODE_TEXT[APP_MODE]||APP_MODE_TEXT.live;document.querySelectorAll('[data-mode]').forEach(el=>{const v=t[el.getAttribute('data-mode')];if(v!=null)el.textContent=v});document.body.dataset.appMode=APP_MODE}
-function setAppMode(mode){APP_MODE=mode;applyAppMode()}
-window.shop360SetAppMode=setAppMode;
-applyAppMode();setTimeout(applyAppMode,0);
 const KEY='shop360-blank-test-state-v1';
 const SIZESETS={shoe:Array.from({length:31},(_,i)=>16+i),clothes:['XS','S','M','L','XL','XXL','3XL'],waist:[28,30,32,34,36,38,40,42,44],free:['Free'],sml:['S','M','L','XL']};
 const SIZELBL={shoe:'Shoe numbers',clothes:'XS to 3XL',waist:'Waist numbers',free:'One size',sml:'S to XL',custom:'Custom'};
@@ -142,6 +133,17 @@ async function flushSave(){
       stateReady=false;
       showSaveStatus('error','Shop360 was updated — reload to continue.');
       showSaveConflictOverlay('Shop360 was updated while this page was open. Download a recovery copy, then reload Shop360 to continue. Your unsaved changes are not written by this old page.');
+      return;
+    }
+    if(r.status===401){
+      // Signed out or session expired. Keep the snapshot so nothing is lost, then ask the user to sign in again.
+      snapDaily('signin-expired');
+      if(saveQueue.length===0) saveQueue.push(queued);
+      stateReady=false;
+      showSaveStatus('error','Your sign-in has expired — sign in again to save.');
+      showSaveConflictOverlay('Your sign-in has expired, so this change was not saved. Your unsaved changes are held on this page. Sign in again to continue; Shop360 will reload.');
+      const overlay=document.getElementById('shop360-state-load-blocker');
+      if(overlay&&overlay.firstChild){const again=document.createElement('button');again.id='shop360-signin-again';again.textContent='Sign in again';again.style.cssText='border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer;margin-left:8px';again.addEventListener('click',()=>location.reload());overlay.firstChild.appendChild(again);}
       return;
     }
     if(r.status===422||r.status===403){
