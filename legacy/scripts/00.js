@@ -430,6 +430,136 @@ if(!add&&q>have){toast('Only '+have+' pairs in stock for that size and colour.')
 const cost=d.cost===''?variantAvgCost(p,v):+d.cost;let adjustmentValue=0;if(!Number.isFinite(cost)||cost<0){toast('Enter a valid non-negative unit cost.');return}if(add&&expiryManaged(p)&&!d.expiry){toast('Enter the actual expiry date for this expiry-tracked product.');return}if(add){adjustmentValue=Math.round(q*cost*100)/100;addBatch(p,v,q,cost,'Adjustment · '+d.reason,todayKey(),{expiry:expiryManaged(p)?d.expiry:'',lot:expiryManaged(p)?d.lot:''})}else{if(d.reason==='Expired'){const expiredQty=v.batches.filter(b=>isExp(b)).reduce((a,b)=>a+Math.max(0,+b.qty||0),0);if(!expiryManaged(p)||q>expiredQty){toast(`Only ${expiredQty} expired unit(s) are recorded for this item. The write-off was not saved.`);return}}const removed=takeFifo(p,v,q,d.reason==='Expired'?'expired':'sale');adjustmentValue=Math.round(removed.src.reduce((a,b)=>a+b.qty*b.cost,0)*100)/100;v.shop=Math.max(0,v.shop-q)}
 const id='RC-'+String(22+state.receivings.length).padStart(3,'0');state.receivings.unshift({id,productId:p.id,sku:v.sku,supplier:d.supplier||'',location:'Shop',qty:add?q:-q,cost:Math.round(add?cost:p.cost),value:adjustmentValue,date:todayKey(),source:'Adjustment',reason:d.reason});
 activity('Stock adjustment',id,'Shop',`${add?'+':'−'}${q} pairs · ${d.reason}`);persist();closeModal();renderAll();toast(`${add?'Added':'Removed'} ${q} pair(s). Logged in the stock log.`)}
+
+function moveStockHTML(){
+ const products=state.products.map(p=>`<option value="${p.id}">${esc(productTitle(p))} · ${esc(p.category||'')}</option>`).join('');
+ const cats=[...new Set([...(state.categories||[]).map(c=>c.name),...state.products.map(p=>p.category)].filter(Boolean))];
+ const brands=[...new Set([...(state.brands||[]),...state.products.map(p=>p.brand)].filter(Boolean))];
+ const models=[...new Set(state.products.map(p=>p.model).filter(Boolean))];
+ const subs=[...new Set(state.products.map(p=>p.sub).filter(Boolean))];
+ return `<form id="moveStockForm" onsubmit="saveMoveStock(event)">
+ <div class="form-note"><b>Move Stock</b> transfers existing shop stock to the correct product or product variant. This is not a purchase, sale, stock write-off or new receiving. Original FIFO batch costs and dates will be preserved.</div>
+ <h3 style="font-size:13px;margin:14px 0 8px">1. Source stock</h3>
+ <div class="form-grid">
+  <div class="field"><label>SOURCE PRODUCT</label><select name="sourceProductId" required onchange="moveFillSourceVariants(this.value)"><option value="">Choose product</option>${products}</select></div>
+  <div class="field"><label>SOURCE VARIANT</label><select name="sourceSku" id="moveSourceSku" required><option value="">Choose product first</option></select></div>
+  <div class="field"><label>AVAILABLE SHOP STOCK</label><input id="moveSourceAvailable" value="Select a source variant" readonly></div>
+  <div class="field"><label>QUANTITY TO MOVE</label><input name="qty" type="number" min="1" step="1" required value="1"></div>
+ </div>
+ <h3 style="font-size:13px;margin:18px 0 8px">2. Destination product</h3>
+ <div class="form-note">Choose an existing destination or enter a new product. Suggestions appear as you type. Existing product prices are loaded by default and are not changed unless you edit them.</div>
+ <div class="form-grid" style="margin-top:8px">
+  <div class="field"><label>CATEGORY</label><input name="destCategory" list="moveCategoryOptions" required placeholder="Choose or enter category" onchange="moveDestinationMatch()"><datalist id="moveCategoryOptions">${cats.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+  <div class="field"><label>MODEL</label><input name="destModel" list="moveModelOptions" required placeholder="Choose or enter model" oninput="moveDestinationMatch()"><datalist id="moveModelOptions">${models.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+  <div class="field"><label>SUB-MODEL</label><input name="destSub" list="moveSubOptions" placeholder="Optional sub-model" oninput="moveDestinationMatch()"><datalist id="moveSubOptions">${subs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+  <div class="field"><label>BRAND</label><input name="destBrand" list="moveBrandOptions" placeholder="Choose or enter brand" oninput="moveDestinationMatch()"><datalist id="moveBrandOptions">${brands.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+  <div class="field"><label>DESTINATION COST PRICE (MWK)</label><input name="destCost" type="number" min="0" step="any" required placeholder="Default cost price"></div>
+  <div class="field"><label>DESTINATION SELLING PRICE (MWK)</label><input name="destPrice" type="number" min="1" step="any" required placeholder="Default selling price"></div>
+  <div class="field"><label>COLOUR</label><input name="destColor" list="moveColorOptions" required placeholder="e.g. Pink/White"><datalist id="moveColorOptions"></datalist></div>
+  <div class="field"><label>SIZE</label><input name="destSize" required placeholder="e.g. 29"></div>
+ </div>
+ <div id="moveDestinationStatus" class="form-note" style="margin-top:8px">If the product or variant does not exist, Shop360 will create it during this movement.</div>
+ <div class="field" style="margin-top:12px"><label>MOVEMENT REASON</label><textarea name="reason" rows="2" required placeholder="Explain why this stock is being moved or reclassified"></textarea></div>
+ <div class="form-note" style="margin-top:10px">The selling price belongs to the destination product and therefore applies to all its variants. Changing an existing product's price will affect its other variants too. Transferred batch costs remain unchanged for FIFO and profit reporting.</div>
+ <div class="form-actions"><button type="button" class="btn secondary" onclick="openModal('receive')">Back to stock adjustments</button><button class="btn primary">Review and confirm movement →</button></div>
+ </form>`;
+}
+function openMoveStock(){showModal('Move stock',moveStockHTML())}
+function moveFillSourceVariants(productId){
+ const p=productById(productId),sel=document.getElementById('moveSourceSku'),available=document.getElementById('moveSourceAvailable');
+ if(sel)sel.innerHTML=(p?.variants||[]).map(v=>`<option value="${esc(v.sku)}">${esc(v.color)} · Size ${esc(v.size)} · SKU ${esc(v.sku)}</option>`).join('')||'<option value="">No variants</option>';
+ if(sel&&p?.variants?.length)sel.selectedIndex=0;
+ moveUpdateSourceAvailable();
+}
+function moveUpdateSourceAvailable(){
+ const f=document.getElementById('moveStockForm');if(!f)return;
+ const p=productById(f.elements.sourceProductId.value),v=variantBySku(p,f.elements.sourceSku.value),el=document.getElementById('moveSourceAvailable');
+ if(el)el.value=v?`${Math.max(0,+v.shop||0)} available in Shop`:'Select a source variant';
+ const q=f.elements.qty;if(q&&v)q.max=Math.max(0,+v.shop||0);
+}
+document.addEventListener('change',e=>{if(e.target?.id==='moveSourceSku')moveUpdateSourceAvailable()});
+function moveDestinationProduct(d){
+ const norm=x=>String(x||'').trim().toLowerCase();
+ return state.products.find(p=>norm(p.category)===norm(d.destCategory)&&norm(p.model||p.name)===norm(d.destModel)&&norm(p.sub)===norm(d.destSub)&&norm(p.brand||'Unbranded')===norm(d.destBrand||'Unbranded'))||null;
+}
+function moveDestinationMatch(){
+ const f=document.getElementById('moveStockForm');if(!f)return;
+ const d=Object.fromEntries(new FormData(f).entries()),p=moveDestinationProduct(d),status=document.getElementById('moveDestinationStatus'),color=f.elements.destColor.value.trim().toLowerCase(),size=f.elements.destSize.value.trim();
+ if(p){
+  if(!f.elements.destCost.dataset.userEdited)f.elements.destCost.value=p.cost??0;
+  if(!f.elements.destPrice.dataset.userEdited)f.elements.destPrice.value=p.price??0;
+  const v=(p.variants||[]).find(x=>String(x.color||'').trim().toLowerCase()===color&&String(x.size)===size);
+  if(status)status.innerHTML=v?`Existing destination product and variant found. Stock will be added to SKU <b>${esc(v.sku)}</b>. Existing prices are loaded by default.`:`Existing destination product found. The destination variant will be created if it does not already exist.`;
+  const colors=[...new Set((p.variants||[]).map(x=>x.color).filter(Boolean))];
+  const dl=document.getElementById('moveColorOptions');if(dl)dl.innerHTML=colors.map(x=>`<option value="${esc(x)}">`).join('');
+ }else{
+  if(status)status.textContent='New destination product. Shop360 will create the category/model/sub-model/brand combination and destination variant as part of this movement.';
+ }
+}
+document.addEventListener('input',e=>{if(e.target?.form?.id==='moveStockForm'&&['destCost','destPrice'].includes(e.target.name))e.target.dataset.userEdited='1';if(e.target?.form?.id==='moveStockForm'&&['destCategory','destModel','destSub','destBrand','destColor','destSize'].includes(e.target.name))moveDestinationMatch()});
+function moveEnsureCatalogue(d){
+ const clean=x=>String(x||'').trim(),same=(a,b)=>clean(a).toLowerCase()===clean(b).toLowerCase();
+ let category=(state.categories||[]).find(c=>same(c.name,d.destCategory));
+ if(!category){category={name:clean(d.destCategory),sizes:'custom',custom:[clean(d.destSize)],unit:'pairs',models:[]};state.categories=state.categories||[];state.categories.push(category)}
+ category.models=category.models||[];
+ let model=category.models.find(m=>same(m.name,d.destModel));
+ if(!model){model={name:clean(d.destModel),subs:[]};category.models.push(model)}
+ model.subs=model.subs||[];
+ if(clean(d.destSub)&&!model.subs.some(s=>same(s,d.destSub)))model.subs.push(clean(d.destSub));
+ state.brands=state.brands||[];
+ const brand=clean(d.destBrand)||'Unbranded';
+ if(!state.brands.some(b=>same(b,brand)))state.brands.push(brand);
+ let p=moveDestinationProduct(d),created=false;
+ if(!p){
+  p={id:Math.max(0,...state.products.map(x=>Number(x.id)||0))+1,name:clean(d.destSub)||clean(d.destModel),model:clean(d.destModel),sub:clean(d.destSub),brand,category:clean(d.destCategory),price:Math.round(+d.destPrice),cost:Math.round(+d.destCost*10000)/10000,emoji:EMOJI[clean(d.destCategory)]||'📦',variants:[]};
+  state.products.push(p);created=true;
+ }
+ return {p,created};
+}
+function saveMoveStock(e){
+ e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());
+ const source=productById(d.sourceProductId),sv=variantBySku(source,d.sourceSku),qty=Number(d.qty),cost=Number(d.destCost),price=Number(d.destPrice);
+ if(!source||!sv){toast('Choose a valid source product and variant.');return}
+ if(!Number.isSafeInteger(qty)||qty<1||qty>(+sv.shop||0)){toast('The quantity must be a whole number and cannot exceed available shop stock.');return}
+ if(!String(d.destCategory||'').trim()||!String(d.destModel||'').trim()||!String(d.destColor||'').trim()||!String(d.destSize||'').trim()||!Number.isFinite(cost)||cost<0||!Number.isFinite(price)||price<1||!String(d.reason||'').trim()){toast('Complete the destination details, valid prices, quantity and movement reason.');return}
+ const destKey={...d,destBrand:String(d.destBrand||'').trim()||'Unbranded'};
+ const existing=moveDestinationProduct(destKey);
+ const targetColor=String(d.destColor).trim(),targetSize=String(d.destSize).trim(),existingVariant=existing?.variants?.find(v=>String(v.color||'').trim().toLowerCase()===targetColor.toLowerCase()&&String(v.size)===targetSize);
+ if(source.id===existing?.id&&sv.sku===existingVariant?.sku){toast('Source and destination are the same variant. Choose a different destination.');return}
+ const before=structuredClone(state),ref='MV-'+String((state.transfers||[]).length+1).padStart(4,'0');
+ try{
+  ensureBatches(source);const batchTotal=(sv.batches||[]).reduce((n,b)=>n+Math.max(0,+b.qty||0),0);
+  if(batchTotal<qty){toast('The source batch records do not cover this quantity. No stock was moved. Please reconcile the source batches first.');return}
+  const {p:dest,created}=moveEnsureCatalogue(destKey);
+  let dv=(dest.variants||[]).find(v=>String(v.color||'').trim().toLowerCase()===targetColor.toLowerCase()&&String(v.size)===targetSize),variantCreated=false;
+  if(!dv){
+   const slug=s=>String(s||'').trim().replace(/[^a-z0-9]+/gi,'').toUpperCase()||'X';
+   const base=`${slug(dest.name)}${dest.id}-${slug(targetColor)}-${slug(targetSize)}`;
+   let sku=base,n=2;while(state.products.some(x=>(x.variants||[]).some(v=>v.sku===sku)))sku=base+'-'+n++;
+   dv={color:targetColor,size:isNaN(Number(targetSize))?targetSize:Number(targetSize),sku,shop:0,warehouse:0,batches:[]};
+   dest.variants=dest.variants||[];dest.variants.push(dv);variantCreated=true;
+   dv.barcode=generateVariantBarcode(dest.id,dv.sku);
+  }
+  ensureBatches(dest);
+  const ordered=sv.batches.map((b,i)=>({b,i})).filter(x=>(+x.b.qty||0)>0).sort((a,b)=>(a.b.date||'').localeCompare(b.b.date||'')||a.i-b.i);
+  let remaining=qty;const movedBatches=[];
+  for(const {b} of ordered){if(remaining<=0)break;const take=Math.min(Math.max(0,+b.qty||0),remaining);if(!take)continue;b.qty-=take;remaining-=take;
+   const copy={...b,qty:take,orig:take,transferRef:ref,transferFrom:{productId:source.id,sku:sv.sku}};
+   dv.batches.push(copy);movedBatches.push({ref:b.ref||'Unbatched',date:b.date||'',qty:take,cost:+b.cost||0,expiry:b.expiry||'',lot:b.lot||''});
+  }
+  if(remaining>0)throw new Error('The source batch records changed during the movement. No stock was moved.');
+  sv.shop=Math.max(0,(+sv.shop||0)-qty);dv.shop=(+dv.shop||0)+qty;
+  recalcCost(source);
+  if(created){dest.cost=Math.round(cost*10000)/10000;dest.price=Math.round(price)}
+  else {if(Math.round((+dest.price||0))!==Math.round(price))dest.price=Math.round(price);if(Math.round((+dest.cost||0)*10000)!==Math.round(cost*10000))dest.cost=Math.round(cost*10000)/10000}
+  const actor=(typeof ACCOUNT!=='undefined'&&ACCOUNT&&(ACCOUNT.username||ACCOUNT.name))||'Unknown';
+  state.transfers=state.transfers||[];
+  state.transfers.unshift({id:ref,date:todayKey(),time:nowTime(),type:'Stock reclassification',fromProductId:source.id,fromSku:sv.sku,toProductId:dest.id,toSku:dv.sku,qty,reason:String(d.reason).trim(),user:actor,sourceProduct:{category:source.category,model:source.model,sub:source.sub,brand:source.brand,color:sv.color,size:sv.size},destinationProduct:{category:dest.category,model:dest.model,sub:dest.sub,brand:dest.brand,color:dv.color,size:dv.size},destinationProductCreated:created,destinationVariantCreated:variantCreated,batches:movedBatches});
+  activity('Stock moved',ref,'Shop',`−${qty} from ${productTitle(source)} → +${qty} to ${productTitle(dest)}`);
+  persist();renderAll();showModal('Stock movement recorded',`<div class="form-note"><b>${esc(ref)}</b> has been recorded successfully.</div><div class="form-note" style="margin-top:8px"><b>Source:</b> ${esc(productTitle(source))} · ${esc(sv.color)} / ${esc(sv.size)}<br>Reduced by <b>${qty}</b> · Remaining stock: <b>${sv.shop}</b></div><div class="form-note" style="margin-top:8px"><b>Destination:</b> ${esc(productTitle(dest))} · ${esc(dv.color)} / ${esc(dv.size)}<br>Increased by <b>${qty}</b> · New stock: <b>${dv.shop}</b><br>SKU: ${esc(dv.sku)} · Barcode: ${esc(dv.barcode||'Not assigned')}</div><div class="form-note" style="margin-top:8px">Original batch dates, unit costs and FIFO quantities have been preserved. Historical sales and receiving records were not rewritten.</div><div class="form-actions"><button class="btn primary" onclick="closeModal()">Done</button></div>`);
+ }catch(err){Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,before);toast(err?.message||'Stock movement failed. No changes were saved.');renderAll()}
+}
+
 function orderActual(o){const ref='Order '+o.id,m={},g=pid=>m[pid]=m[pid]||{recv:0,sold:0,rev:0,cost:0,left:0,leftCost:0,leftRev:0};
 state.products.forEach(p=>p.variants.forEach(v=>(v.batches||[]).forEach(b=>{if(b.ref!==ref)return;const x=g(p.id);x.recv+=b.orig;x.left+=b.qty;x.leftCost+=b.qty*b.cost;x.leftRev+=b.qty*p.price})));
 txns().forEach(t=>t.lines.forEach((l,n)=>{const src=(l.batches||[]).filter(b=>b.ref===ref);if(!src.length)return;const q=src.reduce((a,b)=>a+b.qty,0),f=1-Math.min(1,((t.refQty||{})[n]||0)/l.qty),x=g(l.productId);x.sold+=q*f;x.rev+=l.total*(q/l.qty)*f;x.cost+=src.reduce((a,b)=>a+b.qty*b.cost,0)*f}));
@@ -735,7 +865,7 @@ let cats={};state.products.forEach(p=>cats[p.category]=(cats[p.category]||0)+tot
 function inventoryMovementRows(){const rows=[];(state.receivings||[]).forEach(r=>{const p=productById(r.productId),v=variantBySku(p,r.sku);rows.push({date:r.date,ref:r.id,product:p?.name||'Unknown item',variant:v?`${v.color} · ${v.size}`:r.sku,type:r.source==='Adjustment'?'Stock adjustment':'Stock received',qty:r.qty,batch:r.orderId||r.id,cost:r.cost,user:r.user||SHOP.cashier||'Recorded user'})});
 (state.sales||[]).forEach(x=>{const p=productById(x.productId),v=variantBySku(p,x.variantSku);rows.push({date:x.date,ref:x.transactionId||x.id,product:p?.name||'Unknown item',variant:v?`${v.color} · ${v.size}`:x.variantSku,type:'Sale',qty:-x.qty,batch:(x.batches||[]).map(b=>b.ref).join(', ')||'FIFO batch',cost:x.unitCost||0,user:x.user||SHOP.cashier||'Recorded user'})});
 (state.refunds||[]).forEach(r=>{if(!r.restock)return;const t=tOf(r.txnId);(r.lines||[]).forEach(x=>{const l=t?.lines?.[x.n],p=l&&productById(l.productId),v=l&&variantBySku(p,l.variantSku);rows.push({date:r.date,ref:r.id,product:p?.name||'Unknown item',variant:v?`${v.color} · ${v.size}`:l?.variantSku||'',type:'Customer return',qty:x.qty,batch:'Original FIFO batch restored',cost:l?.unitCost||0,user:r.user||SHOP.cashier||'Recorded user'})})});
-return rows.sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
+(state.transfers||[]).forEach(t=>{const sp=productById(t.fromProductId),dp=productById(t.toProductId),sv=variantBySku(sp,t.fromSku),dv=variantBySku(dp,t.toSku);rows.push({date:t.date,ref:t.id,product:(sp?.name||t.sourceProduct?.model||'Unknown')+' → '+(dp?.name||t.destinationProduct?.model||'Unknown'),variant:(sv?sv.color+' · '+sv.size:t.fromSku)+' → '+(dv?dv.color+' · '+dv.size:t.toSku),type:'Stock moved',qty:0,batch:(t.batches||[]).map(b=>b.ref).join(', ')||'Transferred FIFO batches',cost:(t.batches||[]).reduce((n,b)=>n+(+b.cost||0)*(+b.qty||0),0)/Math.max(1,+t.qty||0),user:t.user||'Recorded user',detail:t.reason||''})});return rows.sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
 function inventoryBatchRows(){const out=[];state.products.forEach(p=>(p.variants||[]).forEach(v=>(v.batches||[]).forEach((b,i)=>{const rec=(state.receivings||[]).find(r=>r.productId===p.id&&r.sku===v.sku&&((r.orderId&&b.ref==='Order '+r.orderId)||(b.ref==='Receipt '+r.id)||(b.ref===r.id)));out.push({product:p.name,variant:`${v.color} · ${v.size}`,sku:v.sku,batch:b.ref||`Batch ${i+1}`,purchaseRef:rec?.orderId||rec?.id||'',supplier:rec?.supplier||'',date:b.date||rec?.date||'',unitCost:b.cost||0,original:b.orig??b.qty??0,remaining:b.qty||0,lot:b.lot||'',expiry:b.expiry||''})})));return out.sort((a,b)=>(a.date||'').localeCompare(b.date||''));}
 function renderInventoryAudit(){const el=document.getElementById('inventoryAuditReport');if(!el)return;const M=inventoryMovementRows(),B=inventoryBatchRows();el.innerHTML=`<details class="inventory-report-group"><summary><span class="inventory-report-title">Stock movements</span><span class="inventory-report-description">Receipts, sales, returns and stock adjustments.</span><span class="inventory-report-chevron" aria-hidden="true">⌄</span></summary><div class="inventory-report-content"><div class="table-wrap"><table><thead><tr><th>Date</th><th>Reference</th><th>Product</th><th>Variant</th><th>Movement</th><th>Qty</th><th>Batch / source</th><th>Unit cost</th><th>Responsible user</th></tr></thead><tbody>${M.slice(0,100).map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${esc(x.ref)}</td><td>${esc(x.product)}</td><td>${esc(x.variant)}</td><td>${esc(x.type)}</td><td style="color:${x.qty<0?'#b43c3c':'#1f7a4d'}"><b>${x.qty>0?'+':''}${x.qty}</b></td><td>${esc(x.batch)}</td><td>${money(x.cost)}</td><td>${esc(x.user)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">No stock movements recorded.</td></tr>'}</tbody></table></div></div></details><details class="inventory-report-group"><summary><span class="inventory-report-title">FIFO batch position</span><span class="inventory-report-description">Remaining quantities and costs for each stock batch.</span><span class="inventory-report-chevron" aria-hidden="true">⌄</span></summary><div class="inventory-report-content"><div class="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>SKU</th><th>Batch / source</th><th>Purchase ref</th><th>Supplier</th><th>Received</th><th>Landed unit cost</th><th>Remaining</th><th>Lot</th><th>Expiry</th></tr></thead><tbody>${B.slice(0,150).map(x=>`<tr><td>${esc(x.product)}</td><td>${esc(x.variant)}</td><td>${esc(x.sku)}</td><td>${esc(x.batch)}</td><td>${esc(x.purchaseRef||'—')}</td><td>${esc(x.supplier||'—')}</td><td>${x.original}</td><td>${money(x.unitCost)}</td><td><b>${x.remaining}</b></td><td>${esc(x.lot||'—')}</td><td>${x.expiry?fmtDate(x.expiry):'—'}</td></tr>`).join('')||'<tr><td colspan="11" class="empty">No FIFO batch details available.</td></tr>'}</tbody></table></div></div></details><details class="inventory-report-group"><summary><span class="inventory-report-title">Stock valuation by product and variant</span><span class="inventory-report-description">Current stock cost, retail value and estimated gross profit.</span><span class="inventory-report-chevron" aria-hidden="true">⌄</span></summary><div class="inventory-report-content"><div class="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>On hand</th><th>FIFO cost value</th><th>Retail value</th><th>Potential gross profit</th></tr></thead><tbody>${state.products.flatMap(p=>p.variants.map(v=>{const q=(+v.shop||0)+(+v.warehouse||0),c=variantStockCost(p,v),r=q*(+p.price||0);return `<tr><td>${esc(p.name)}</td><td>${esc(v.color)} · ${esc(v.size)}</td><td>${q}</td><td>${money(c)}</td><td>${money(r)}</td><td>${money(r-c)}</td></tr>`})).join('')||'<tr><td colspan="6" class="empty">No inventory.</td></tr>'}</tbody></table></div></div></details>
 <details class="inventory-report-group"><summary><span class="inventory-report-title">Low-stock and out-of-stock variants</span><span class="inventory-report-description">Variants at or below the current two-pair threshold.</span><span class="inventory-report-chevron" aria-hidden="true">⌄</span></summary><div class="inventory-report-content"><div class="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>On hand</th><th>Threshold</th><th>Status</th></tr></thead><tbody>${state.products.flatMap(p=>p.variants.map(v=>({p,v,q:(+v.shop||0)+(+v.warehouse||0)})).filter(x=>x.q<=2).map(x=>`<tr><td>${esc(x.p.name)}</td><td>${esc(x.v.color)} · ${esc(x.v.size)}</td><td>${x.q}</td><td>2</td><td>${x.q===0?'Out of stock':'Low stock'}</td></tr>`)).join('')||'<tr><td colspan="5" class="empty">No low or out-of-stock variants.</td></tr>'}</tbody></table></div></div></details>
@@ -748,7 +878,7 @@ function downloadInventoryAudit(){pdfInventoryRun('download')}
 function exportInventoryAudit(){const rows=[['Date','Reference','Product','Variant','Movement','Quantity','Batch/source','Unit cost MWK','Responsible user'],...inventoryMovementRows().map(x=>[x.date,x.ref,x.product,x.variant,x.type,x.qty,x.batch,x.cost,x.user])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='shop360-inventory-movement-report.csv';a.click();URL.revokeObjectURL(a.href);toast('Inventory movement report exported.')}
 function renderAll(){syncPosMethods();renderHeaderBusiness();renderGreeting();fillCats();renderDashboard();renderPosProducts();renderPosCart();renderInventory();renderSales();renderReceiving();renderReports();renderInventoryAudit();renderDaily();renderCustomers();renderLayaway();renderOrders();renderSuppliers();renderFinance();renderPeriodReport();renderNotif();applyBrand()}
 function openModal(type){modalType=type;let title='',body='';if(type==='product'){title='Add opening stock';body=addItemHTML();setTimeout(aiInit,0)}
-if(type==='receive'){title='Stock adjustment';body=`<form id="recordForm" onsubmit="saveAdjust(event)"><div class="form-note"><b>Add pairs</b> puts stock back or in as a new batch (blank cost = current cost). <b>Remove pairs</b> takes stock out, oldest batch first. Use it for returns, count corrections, damaged, lost pairs and small local top-ups. It is not a sale and it is always logged. Ordered deliveries are received from the order itself.</div><div class="form-grid" style="margin-top:8px"><div class="field"><label>SHOE MODEL</label><select name="productId" required onchange="fillVariants(this.value,'receiveVariant')">${productOptions()}</select></div><div class="field"><label>COLOUR & SIZE</label><select name="sku" id="receiveVariant" required>${variantOptions(state.products[0])}</select></div><div class="field"><label>ADJUSTMENT</label><select name="dir"><option value="add">Add pairs</option><option value="remove">Remove pairs</option></select></div><div class="field"><label>REASON</label><select name="reason"><option>Customer return</option><option>Count correction</option><option>Local top-up</option><option>Damaged or lost</option>${FEATURES.expiry?'<option>Expired</option>':''}<option>Other</option></select></div><div class="field"><label>PAIRS</label><input name="qty" type="number" min="1" required value="1"></div><div class="field"><label>COST PER PAIR (K, when adding)</label><input name="cost" type="number" min="0" placeholder="Blank = current cost"></div><div class="field" id="adjExp"><label>EXPIRY DATE (REQUIRED FOR TRACKED ITEMS)</label><input name="expiry" type="date"></div><div class="field" id="adjLot"><label>BATCH / LOT (OPTIONAL)</label><input name="lot"></div><div class="field"><label>NOTE OR SUPPLIER (OPTIONAL)</label><input name="supplier"></div></div><div class="form-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancel</button><button class="btn primary">Confirm adjustment</button></div></form>`;setTimeout(adjExpiry,0)}
+if(type==='receive'){title='Stock adjustment';body=`<form id="recordForm" onsubmit="saveAdjust(event)"><div class="form-note"><b>Add pairs</b> puts stock back or in as a new batch (blank cost = current cost). <b>Remove pairs</b> takes stock out, oldest batch first. Use it for returns, count corrections, damaged, lost pairs and small local top-ups. It is not a sale and it is always logged. Ordered deliveries are received from the order itself.</div><div class="form-grid" style="margin-top:8px"><div class="field"><label>SHOE MODEL</label><select name="productId" required onchange="fillVariants(this.value,'receiveVariant')">${productOptions()}</select></div><div class="field"><label>COLOUR & SIZE</label><select name="sku" id="receiveVariant" required>${variantOptions(state.products[0])}</select></div><div class="field"><label>ADJUSTMENT</label><select name="dir"><option value="add">Add pairs</option><option value="remove">Remove pairs</option></select></div><div class="field"><label>REASON</label><select name="reason"><option>Customer return</option><option>Count correction</option><option>Local top-up</option><option>Damaged or lost</option>${FEATURES.expiry?'<option>Expired</option>':''}<option>Other</option></select></div><div class="field"><label>PAIRS</label><input name="qty" type="number" min="1" required value="1"></div><div class="field"><label>COST PER PAIR (K, when adding)</label><input name="cost" type="number" min="0" placeholder="Blank = current cost"></div><div class="field" id="adjExp"><label>EXPIRY DATE (REQUIRED FOR TRACKED ITEMS)</label><input name="expiry" type="date"></div><div class="field" id="adjLot"><label>BATCH / LOT (OPTIONAL)</label><input name="lot"></div><div class="field"><label>NOTE OR SUPPLIER (OPTIONAL)</label><input name="supplier"></div></div><div class="form-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn secondary" onclick="openMoveStock()">⇄ Move stock to another product</button><button class="btn primary">Confirm adjustment</button></div></form>`;setTimeout(adjExpiry,0)}
 document.getElementById('modalTitle').textContent=title;document.getElementById('modalBody').innerHTML=body;document.getElementById('modalBackdrop').classList.add('show');}
 function closeModal(){if(typeof stopBarcodeScanner==='function')stopBarcodeScanner();if(thDraft){thDraft=null;applyTheme(thCur())}window._pendingExchange=null;document.getElementById('modalBackdrop').classList.remove('show')}
 function productOptions(){return state.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}
