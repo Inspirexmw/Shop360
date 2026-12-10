@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { DbInfo } from "@/lib/db-info";
 
-export default function LoadScreen() {
+export default function LoadScreen({ dbInfo }: { dbInfo: DbInfo }) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -109,7 +110,7 @@ export default function LoadScreen() {
           color: s.muted,
         }}
       >
-        Connecting to Neon · Loading state · Verifying session
+        Connecting to {dbInfo.label} · Loading state · Verifying session
       </div>
     </div>
   );

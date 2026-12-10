@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@neon/realtime": "^0.2.3",
+    "@neon/realtime-drizzle": "^0.2.0",
     "bcrypt": "^6.0.0",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.29",

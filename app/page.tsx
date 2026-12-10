@@ -3,13 +3,57 @@ import path from "node:path";
 import FlowManager from "@/components/FlowManager";
 import { getRbacPolicy } from "@/lib/role-store";
 import { getAppBuild } from "@/lib/app-build";
+import { getDbInfo } from "@/lib/db-info";
+import { realtimeBrowserUrl, realtimeEnabled } from "@/lib/realtime";
 
 const legacyDir = path.join(process.cwd(), "legacy");
 
 export const dynamic = "force-dynamic";
 
+// Runs after the legacy scripts so it can see their global state. A remote
+// version is never applied while this tab still has an in-flight or queued
+// write: the server's compare-and-swap rejects stale snapshots, and the
+// existing recovery overlay keeps unsynced work safe.
+const REALTIME_BRIDGE = `
+window.__shop360Sync=(function(){
+  var pending=null,applying=false,tries=0,timer=null;
+  function blocker(){return document.getElementById('shop360-state-load-blocker');}
+  function canApply(){return stateReady && !savePending && saveQueue.length===0 && !blocker() && !applying;}
+  function stop(){if(timer){clearTimeout(timer);timer=null;}}
+  function schedule(){if(timer)return;timer=setTimeout(function(){timer=null;run();},500);}
+  function run(){
+    if(pending===null||blocker()){stop();return;}
+    if(!canApply()){
+      tries++;
+      if(tries>60){stop();pending=null;}else schedule();
+      return;
+    }
+    var v=pending;pending=null;tries=0;applying=true;
+    if(v<=saveVersion){applying=false;if(pending!==null)schedule();return;}
+    load(0,true).then(function(ok){
+      if(ok&&typeof renderAll==='function')renderAll();
+    }).catch(function(e){
+      console.error('[shop360] live reload failed',e);
+    }).then(function(){
+      applying=false;
+      if(pending!==null)schedule();
+    });
+  }
+  return {
+    getVersion:function(){return saveVersion;},
+    applyRemote:function(version,updatedAt){
+      if(typeof version!=='number'||!isFinite(version))return false;
+      if(version<=saveVersion)return true;
+      pending=version;
+      if(canApply()){stop();run();}else schedule();
+      return true;
+    }
+  };
+})();`;
+
 export default async function Page() {
   const policy = await getRbacPolicy();
+  const dbInfo = getDbInfo();
   const meta = JSON.parse(
     fs.readFileSync(path.join(legacyDir, "meta.json"), "utf-8"),
   ) as { scripts: { file: string; id: string | null }[] };
@@ -25,7 +69,16 @@ export default async function Page() {
       id: s.id,
       src: `/legacy/${build}/${encodeURIComponent(s.file)}`,
     })),
+    { id: "shop360-realtime-bridge", code: REALTIME_BRIDGE },
   ];
 
-  return <FlowManager markup={markup} scripts={scripts} policy={policy} />;
+  return (
+    <FlowManager
+      markup={markup}
+      scripts={scripts}
+      policy={policy}
+      dbInfo={dbInfo}
+      realtimeUrl={realtimeEnabled ? realtimeBrowserUrl() : null}
+    />
+  );
 }

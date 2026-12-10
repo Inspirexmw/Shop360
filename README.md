@@ -19,7 +19,7 @@ npm run build && npm start   # production
 - `app/page.tsx` — reads the legacy files on the server, renders the load → auth → dashboard flow.
 - `components/Shop360App.tsx` — client component that injects the markup and runs the scripts once after mount.
 
-The app is connected to a Neon PostgreSQL database. State is persisted server-side via `/api/state`, not `localStorage`.
+The app connects to the PostgreSQL database in `DATABASE_URL` (Neon in production, a local database for development). State is persisted server-side via `/api/state`, not `localStorage`. The database name/type shown in the UI is derived from that URL, so the dashboard, sidebar, settings and loading screen always reflect the connected database.
 
 ## Accounts and access control
 
@@ -70,3 +70,41 @@ Owners can read the trail with `GET /api/audit?entityType=sales&action=record.cr
 | My Account (own profile and password) | ✓ | ✓ | ✓ | ✓ |
 
 Role checks are enforced on the API (`/api/state`, `/api/admin/users`, `/api/setup`) and reflected in the UI by `legacy/scripts/05-rbac.js`. Business writes carry an intent that the server validates against the role. Because all business data is stored in one JSON blob, per-record authorisation would require splitting `/api/state` into resource-specific endpoints.
+
+## App state hot reload (Realtime + polling fallback)
+
+Every signed-in browser watches `app_state.version`. A sale made in one browser reaches all the others without a manual reload, on **both** local PostgreSQL and Neon:
+
+- With Neon Realtime configured, a push subscription is the primary, low-latency path. A version-only poll runs every ~60 seconds as a safety net for a change notification that Realtime does not deliver.
+- With local PostgreSQL — or Neon without Realtime variables — the version-only poll runs every ~5 seconds instead. There is no need for a Realtime service to get hot reload.
+- Polls are skipped while the tab is hidden or offline, have an 8-second timeout, never overlap, and are jittered. Refresh requests from push and poll are debounced into one reload, and the full business payload is only fetched when the version actually changes.
+
+Configure the same Neon branch that `DATABASE_URL` points at:
+
+```bash
+NEON_REALTIME_SECRET=...      # server only — from the Neon Console
+NEON_REALTIME_URL=wss://...   # not a secret; passed to the browser as a page prop
+```
+
+(`NEXT_PUBLIC_NEON_REALTIME_URL` is also honoured if you prefer the public-env convention.)
+
+Enable Realtime on the branch (`neon realtime enable --allowed-origin <app origin>`), then restart the app. Push is only opened when `DATABASE_URL` points at Neon and the secret/URL are present; otherwise the version poll still hot-refreshes the app. The dashboard sync line reports `LIVE · Auto-refresh`, `Reconnecting`, `Live sync paused` or `LIVE · Synced to …`.
+
+How it works:
+
+- `POST /api/realtime/state` checks the session, then seals a fixed `SELECT id, version, updated_at FROM app_state ...` query. The browser never sees or controls the SQL. Renewals carry the user id the page loaded as; a session change returns 401 and the page reloads to sign-in.
+- `GET /api/state/revision` is the tiny version-only read used by both paths (~5s without push, ~60s with a live push).
+- On a new version, the client calls `load(0, true)` (quiet mode: no full-screen loading overlay) and `renderAll()`. It then re-fetches the authoritative payload through the normal authenticated `/api/state` route.
+
+### Pending writes and stock safety
+
+A remote change is **never** applied on top of an in-flight or queued local save:
+
+1. While a write is pending, the incoming version is held, not loaded. The local optimistic stock snapshot stays intact for the request that is already on the wire.
+2. Because every POST compares-and-swaps on `version`, that stale write is rejected with `409`. The existing "download unsynced changes" overlay keeps the snapshot for recovery; it is never silently overwritten by newer stock.
+3. Once the tab is clean, the newest remote version is loaded and the UI re-rendered. POS checkout re-checks stock against the refreshed data before recording a sale, so two cashiers cannot both sell the last unit.
+4. Sealed capabilities are kept in memory (never in URLs or browser storage), expire after ~60 seconds, and are renewed with the same query. A terminal subscription error retries a few times with a fresh capability, then falls back to the safety poll.
+
+### Server-authoritative timestamps
+
+Stock and activity events are stamped by the server on save (`lib/state-timestamps.ts`): new records get `serverTs`/`serverAt`, and new activity rows use the server clock for `ts`. This removes clock skew between cashiers and network latency from the ordering of the stock log. Client clocks are only used for the optimistic display until the save is confirmed.

@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import LoadScreen from "@/components/LoadScreen";
 import AuthScreen from "@/components/AuthScreen";
 import Shop360App from "@/components/Shop360App";
+import StateSync from "@/components/StateSync";
 import type { RbacPolicy } from "@/lib/roles";
+import type { DbInfo } from "@/lib/db-info";
 
 type FlowStep = "load" | "auth" | "dashboard";
 type SessionUser = { id: string; email: string; name: string; role: string };
@@ -13,10 +15,14 @@ export default function FlowManager({
   markup,
   scripts,
   policy,
+  dbInfo,
+  realtimeUrl,
 }: {
   markup: string;
   scripts: { id: string | null; code?: string; src?: string }[];
   policy: RbacPolicy;
+  dbInfo: DbInfo;
+  realtimeUrl: string | null;
 }) {
   const [step, setStep] = useState<FlowStep>("load");
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -43,8 +49,13 @@ export default function FlowManager({
       });
   }, []);
 
-  if (step === "load") return <LoadScreen />;
+  if (step === "load") return <LoadScreen dbInfo={dbInfo} />;
   if (step === "auth")
     return <AuthScreen onLogin={(u: SessionUser) => { setUser(u); setStep("dashboard"); }} />;
-  return <Shop360App markup={markup} scripts={scripts} user={user} policy={policy} />;
+  return (
+    <>
+      <Shop360App markup={markup} scripts={scripts} user={user} policy={policy} dbInfo={dbInfo} />
+      {user && <StateSync url={realtimeUrl} dbLabel={dbInfo.label} userId={user.id} />}
+    </>
+  );
 }

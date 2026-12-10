@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { normalizeRole, type RbacPolicy } from "@/lib/roles";
+import type { DbInfo } from "@/lib/db-info";
 
 type LegacyScript = { id: string | null; code?: string; src?: string };
 type RbacWindow = Window & {
@@ -17,17 +18,38 @@ type RbacWindow = Window & {
 // remain available to the inline onclick="..." handlers in the markup.
 let scriptsStarted = false;
 
+// Copy in the legacy markup mentions Neon hard-coded. These are the slots that
+// must follow whichever database the server is actually connected to.
+const DB_TEXT: Record<string, (label: string) => string> = {
+  sync: (label) => `LIVE · Synced to ${label}`,
+  sidebar: (label) => `Connected to ${label}. Data syncs across devices.`,
+  settings: (label) =>
+    `Business records are saved to ${label} and sync across devices. Team accounts and permissions are managed by the business owner under Team & access. Download regular backups to protect your data.`,
+  footer: (label) => `Connected to ${label}`,
+};
+
 export default function Shop360App({
   markup,
   scripts,
   user,
   policy,
+  dbInfo,
 }: {
   markup: string;
   scripts: LegacyScript[];
   user: { id: string; email: string; name: string; role: string } | null;
   policy: RbacPolicy;
+  dbInfo: DbInfo;
 }) {
+  // Replace the static database copy in the legacy markup with the configured
+  // database description. Runs before the legacy scripts are injected.
+  useEffect(() => {
+    document.querySelectorAll<HTMLElement>("#shop360-root [data-mode]").forEach((el) => {
+      const render = el.dataset.mode ? DB_TEXT[el.dataset.mode] : undefined;
+      if (render) el.textContent = render(dbInfo.label);
+    });
+  }, [dbInfo.label]);
+
   useEffect(() => {
     const w = window as RbacWindow;
     const role = user ? normalizeRole(user.role, policy.roles) : "cashier";

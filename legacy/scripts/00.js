@@ -252,9 +252,11 @@ function showStateLoadOverlay(failed,text){
   const button=document.getElementById('shop360-state-reload');
   if(button)button.addEventListener('click',()=>location.reload());
 }
-async function load(reconcileAttempt=0){
+async function load(reconcileAttempt=0,quiet=false){
   stateReady=false;
-  showStateLoadOverlay(false);
+  // A live reload must not flash the full-screen "Loading" overlay over the
+  // app. Failures still show the blocking overlay so data is never silently lost.
+  if(!quiet) showStateLoadOverlay(false);
   try{
     // The first load reuses the request FlowManager started at page open (see components/FlowManager.tsx).
     // It is used once. A 401 there means the session was not valid yet, so fetch again.
@@ -301,7 +303,7 @@ async function load(reconcileAttempt=0){
       if(migrationResponse.status===409&&reconcileAttempt<1){
         // Another session completed a write first. Reload its authoritative
         // state and re-run only migrations whose markers are still absent.
-        return await load(reconcileAttempt+1);
+        return await load(reconcileAttempt+1,quiet);
       }
       if(!migrationResponse.ok)throw new Error('migration state save failed '+migrationResponse.status);
       const migrationResult=await migrationResponse.json();

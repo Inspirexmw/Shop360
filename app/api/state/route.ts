@@ -10,9 +10,9 @@ import { getRoleDefinitions } from "@/lib/role-store";
 import { stampSalesperson } from "@/lib/salesperson";
 import { normalizeRole } from "@/lib/roles";
 import { checkStatePolicy } from "@/lib/state-policy";
+import { stampServerTimestamps } from "@/lib/state-timestamps";
+import { STATE_ID } from "@/lib/state";
 import { getAppBuild } from "@/lib/app-build";
-
-const STATE_ID = "shop360-blank-test-state-v1";
 
 export async function GET() {
   const user = await currentUser();
@@ -174,6 +174,11 @@ export async function POST(req: Request) {
       nextState,
       { id: user.id, name: user.name, username: user.username, email: user.email },
     );
+
+    // Stock and activity ordering must not depend on each cashier's clock or on
+    // how long their request took to reach Neon. Stamp newly created records
+    // with one server time before the payload is persisted and audited.
+    stampServerTimestamps(storedState, nextState, new Date());
 
     const nextVersion = dbVersion + 1;
     const actor = { id: user.id, email: user.email, name: user.name, role: user.role, username: user.username };

@@ -45,7 +45,15 @@ export const AUDITED_ARRAYS = [
   "exchanges",
 ] as const;
 
-const STAMP_FIELDS = ["userId", "createdBy", "createdAt", "updatedBy", "updatedAt"] as const;
+const STAMP_FIELDS = [
+  "userId",
+  "createdBy",
+  "createdAt",
+  "updatedBy",
+  "updatedAt",
+  "serverTs",
+  "serverAt",
+] as const;
 
 export async function auditActorFromSession(): Promise<AuditActor | null> {
   const u = await currentUser();
