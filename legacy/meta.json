@@ -4,7 +4,7 @@
     {
       "file": "00.js",
       "id": null,
-      "chars": 399445
+      "chars": 491564
     },
     {
       "file": "pdf-reports.js",
@@ -40,6 +40,16 @@
       "file": "05-rbac.js",
       "id": "shop360-rbac-v1",
       "chars": 0
+    },
+    {
+      "file": "06-move-stock.js",
+      "id": "shop360-move-stock-v1",
+      "chars": 29124
+    },
+    {
+      "file": "07-variant-pricing.js",
+      "id": "shop360-variant-pricing-v1",
+      "chars": 2967
     }
   ]
 }
