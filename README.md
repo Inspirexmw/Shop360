@@ -105,12 +105,6 @@ A remote change is **never** applied on top of an in-flight or queued local save
 3. Once the tab is clean, the newest remote version is loaded and the UI re-rendered. POS checkout re-checks stock against the refreshed data before recording a sale, so two cashiers cannot both sell the last unit.
 4. Sealed capabilities are kept in memory (never in URLs or browser storage), expire after ~60 seconds, and are renewed with the same query. A terminal subscription error retries a few times with a fresh capability, then falls back to the safety poll.
 
-### Concurrent business writes
-
-Ordinary business saves (sales, lay-bys, refunds, wallet, stock, orders, finance, settings) post to `POST /api/state/merge` instead of replacing the whole state blob. The browser sends both the state it loaded and its optimistic result; the server merges only the changed records into the current database state (`lib/state-merge.ts`): additions are appended, modified records are copied field-by-field, and stock/batch quantities are applied as **deltas**. Two cashiers can therefore sell at the same time: neither sale is lost, stock cannot be restored to an older value, and a limited role is no longer blamed for changes made by another session. Sale ids carry a short random suffix so two checkouts based on the same state cannot collide.
-
-Bulk resets and unclassified saves still use the full-state path (`/api/state`), which now checks the version **before** deriving permissions, so a stale write produces a normal conflict instead of a false "role cannot change" error.
-
 ### Server-authoritative timestamps
 
 Stock and activity events are stamped by the server on save (`lib/state-timestamps.ts`): new records get `serverTs`/`serverAt`, and new activity rows use the server clock for `ts`. This removes clock skew between cashiers and network latency from the ordering of the stock log. Client clocks are only used for the optimistic display until the save is confirmed.

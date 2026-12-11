@@ -94,6 +94,18 @@ export async function POST(req: Request) {
         storedState = null;
       }
     }
+    const policy = checkStatePolicy(role, storedState, nextState, defs);
+    if (!policy.ok) {
+      return NextResponse.json(
+        {
+          error: "forbidden_section",
+          message: `Your role cannot change: ${policy.sections.join(", ")}.`,
+          sections: policy.sections,
+        },
+        { status: 403 },
+      );
+    }
+
     if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 0) {
       return NextResponse.json(
         { error: "state_version_required", message: "A valid loaded state version is required before saving." },
@@ -104,9 +116,7 @@ export async function POST(req: Request) {
     const dbVersion = existing.length ? existing[0].version : 0;
 
     // Every write must be based on a successfully loaded server version.
-    // Check this BEFORE deriving permissions: diffing a stale blob against newer
-    // server state makes the other user's changes look like this user's edits,
-    // which produces false "role cannot change" errors for limited roles.
+    // This applies both when a state row exists and during first-time creation.
     if (clientVersion !== dbVersion) {
       return NextResponse.json(
         {
@@ -116,18 +126,6 @@ export async function POST(req: Request) {
           payload: existing.length ? existing[0].payload : null,
         },
         { status: 409 },
-      );
-    }
-
-    const policy = checkStatePolicy(role, storedState, nextState, defs);
-    if (!policy.ok) {
-      return NextResponse.json(
-        {
-          error: "forbidden_section",
-          message: `Your role cannot change: ${policy.sections.join(", ")}.`,
-          sections: policy.sections,
-        },
-        { status: 403 },
       );
     }
 

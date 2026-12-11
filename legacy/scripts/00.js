@@ -120,24 +120,13 @@ async function flushSave(){
   const payload=queued.payload;
   const intent=queued.intent||'general';
   const requestStateRev=window._stateRev||0;
-  // Business changes send the state they were based on as well as the
-  // optimistic result. The server merges just this change into the current
-  // state, so another session's work is preserved instead of conflicting or
-  // being misreported as a role violation. Bulk resets and unclassified saves
-  // keep the original whole-state path.
-  // Only recognized business intents use the merge path; anything else keeps
-  // the original whole-state save. Bulk resets are explicitly excluded.
-  const MERGE_INTENTS={sales:1,inventory:1,orders:1,finance:1,settings:1};
-  const useMerge=intent!=='clear-transactions'&&!!MERGE_INTENTS[intent];
-  const saveBody={payload,version:saveVersion,intent,build:window.SHOP360_BUILD||''};
-  if(useMerge&&lastGoodPayload)saveBody.basePayload=lastGoodPayload;
   savePending=true;
   try{
-    const r=await fetch(useMerge?'/api/state/merge':'/api/state',{
+    const r=await fetch('/api/state',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       cache:'no-store',
-      body:JSON.stringify(saveBody)
+      body:JSON.stringify({payload,version:saveVersion,intent,build:window.SHOP360_BUILD||''})
     });
     if(r.status===409&&(await r.clone().json().catch(()=>({}))).error==='app_updated'){
       // The page was built before the latest deploy. Keep the snapshot for recovery.
@@ -194,9 +183,7 @@ async function flushSave(){
     const j=await r.json();
     if(!j||j.ok!==true||typeof j.version!=='number') throw new Error('save response was not confirmed');
     saveVersion=j.version;
-    // A merged sale returns the authoritative payload; keep it as the base for
-    // the next sale so subsequent merges use the newest server state.
-    lastGoodPayload=typeof j.payload==='string'?j.payload:payload;
+    lastGoodPayload=payload;
     showSaveStatus('saved','Saved');
   }catch(e){
     console.error('[shop360] save outcome uncertain:',e);
@@ -214,9 +201,6 @@ async function flushSave(){
   }
 }
 function persist(intent){
-  // The RBAC script records the intent of the action that triggered the save.
-  // An explicit intent passed by a caller wins; otherwise use it.
-  intent=intent||window.SHOP360_INTENT||'general';
   if(!stateReady){
     showSaveStatus('error','Not saved — business data has not loaded successfully.');
     return false;
@@ -1110,7 +1094,7 @@ function saveProductDetails(e,id){
 }
 function viewProduct(id){let p=productById(id);let rows=p.variants.map(v=>'<tr><td><b>'+esc(v.sku)+'</b></td><td>'+esc(v.color||'—')+'</td><td>'+esc(v.size??'—')+'</td><td>'+(v.barcode?'<code>'+esc(v.barcode)+'</code>':'<span class="muted">Not assigned</span>')+'</td><td><b>'+(+v.shop||0)+'</b></td><td><span class="badge '+((+v.shop||0)<=2?'low':'in-stock')+'">'+((+v.shop||0)===0?'Out of stock':(+v.shop||0)<=2?'Low stock':'In stock')+'</span></td></tr>').join('');document.getElementById('modalTitle').textContent=productTitle(p)+' · Variant stock';document.getElementById('modalBody').innerHTML='<div class="form-note"><b>'+esc(productTitle(p))+'</b><br>Brand: '+esc(prodBrand(p)||'Unbranded')+' · Model: '+esc(prodModel(p)||'Not set')+'<br>Subcategory: '+esc(prodSub(p)||'Not set')+' · Category: '+esc(p.category||'Uncategorised')+'<br>Selling price: <b>'+money(p.price)+'</b> · Purchase cost: '+money(p.cost)+' per unit</div><div class="field" style="max-width:250px;margin:0 0 14px"><label>PRODUCT EMOJI</label><div style="display:flex;gap:8px"><input id="productEmojiInput" maxlength="8" value="'+esc(productEmoji(p))+'" placeholder="Automatic" autocomplete="off" style="flex:1;min-width:0;width:auto"><button type="button" class="btn secondary" onclick="saveProductEmoji('+p.id+')">Save</button></div><div class="muted" style="font-size:10px;margin-top:4px">Overrides the automatic emoji on POS and inventory. Clear it to go back to automatic.</div></div><div class="table-wrap"><table><thead><tr><th>SKU</th><th>Option 1</th><th>Option 2</th><th>Barcode</th><th>Shop stock</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button class="btn secondary" onclick="openProductEditor('+p.id+')" >Edit product</button><button class="btn secondary" onclick="closeModal()">Close</button><button class="btn secondary" onclick="openBarcodeManager('+p.id+')">Manage barcodes</button><button class="btn secondary" onclick="closeModal();openModal(\'receive\')">Adjust stock</button><button class="btn primary" onclick="closeModal();openOrder('+p.id+')">Reorder</button></div>';document.getElementById('modalBackdrop').classList.add('show')}
 function exportCSV(){let rows=[['Product','Brand','Category','Model','SKU','Barcode','Colour','Size','In stock','Selling price MWK','Unit cost MWK']];state.products.forEach(p=>p.variants.forEach(v=>rows.push([p.name,p.brand,p.category,p.model||'',v.sku,v.barcode||'',v.color,v.size,(+v.shop||0),p.price,p.cost])));let csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='shop360-inventory-export.csv';a.click();URL.revokeObjectURL(a.href);toast('Inventory CSV exported.')}
-function nextSaleId(){const n=Math.max(1000,...state.sales.map(s=>parseInt(String(s.id).replace(/\D/g,''))||0))+1;return 'SS-'+n+'-'+Math.random().toString(36).slice(2,6).toUpperCase()}
+function nextSaleId(){return 'SS-'+(Math.max(1000,...state.sales.map(s=>parseInt(String(s.id).replace(/\D/g,''))||0))+1)}
 function posGrand(){return posTotal()-posDiscount()}
 function posDiscount(){const sub=posTotal(),v=Math.max(0,Number(document.getElementById('posDiscValue')?.value)||0);return document.getElementById('posDiscType')?.value==='pct'?Math.round(sub*Math.min(v,100)/100):Math.min(Math.round(v),sub)}
 function splitDiscount(items,disc){const g=items.map(i=>i.qty*i.price),sum=g.reduce((a,b)=>a+b,0)||1;let left=disc;return g.map((x,n)=>{let d=n===g.length-1?left:Math.min(left,Math.round(disc*x/sum));left-=d;return x-d})}
@@ -1186,7 +1170,7 @@ const c=payCalc();if(c.error){toast(c.error);document.getElementById('posTendere
 const before=structuredClone(state),beforeCart=posCart.map(i=>({...i}));const id=nextSaleId(),items=posCart.map(i=>({...i})),nets=splitDiscount(items,c.discount),status=c.balance>0?(c.paid>0?'Part-paid':'Unpaid'):'Completed',time=nowTime();
 const saleM=c.method==='Unpaid / credit'&&c.cashReceived>0?(document.getElementById('posDepositMethod')?.value||'Cash'):c.method,saleAcc=(c.method!=='Unpaid / credit'||c.cashReceived>0)?accFor(saleM,posPickedAcc()):undefined;
 if(saleAcc===null){toast(accBlockMsg(saleM));return}const sp=salesperson();const rows=items.map((i,n)=>{const p=productById(i.productId),v=variantBySku(p,i.sku);const tk=takeFifo(p,v,i.qty);v[i.location.toLowerCase()]-=i.qty;return{id,transactionId:id,accountId:saleAcc,productId:p.id,variantSku:v.sku,channel:document.getElementById('posChannel').value,location:i.location,qty:i.qty,unitPrice:i.price,unitCost:tk.unit,batches:tk.src,total:nets[n],date:todayKey(),time,status,paymentMethod:c.method,depositMethod:c.method==='Unpaid / credit'&&c.cashReceived>0?(document.getElementById('posDepositMethod')?.value||'Cash'):c.method,customer,discount:c.discount,transactionTotal:c.total,tendered:c.tendered,cashReceived:c.cashReceived,storeCreditUsed:c.storeCreditUsed,change:c.change,changeCredit:changeCreditAmount,paid:c.paid,balance:c.balance,creditTerms,creditDue,...sp}});
-state.sales.unshift(...rows);if(changeCreditAmount>0){state.customerCredits=state.customerCredits||[];state.customerCredits.unshift({id:'CH-'+String(state.customerCredits.length+1).padStart(4,'0'),customer,amount:changeCreditAmount,used:0,date:todayKey(),time,ref:id+' · POS change converted to Store Credit',status:'Available',type:'pos_change_credit',source:'pos_change'});}if(c.storeCreditUsed>0&&!consumeCustomerStoreCredit(customer,c.storeCreditUsed,id)){state.sales=state.sales.filter(x=>(x.transactionId||x.id)!==id);restoreShopState(before);posCart=beforeCart;toast('Store credit changed. No sale or stock change was saved. Review the cart and try again.');return}if(c.cashReceived>0){state.cashbook=state.cashbook||[];state.cashbook.push({id:nextCb(),date:todayKey(),time,dir:'in',cat:'Customer collection',amount:c.cashReceived,method:c.depositMethod||c.method,accountId:saleAcc,note:'CC-SALE-'+id+' · '+(customer||'Walk-in'),customerCollectionId:'CC-SALE-'+id,sourceTransactionId:id})}if(changeCreditAmount>0){state.cashbook=state.cashbook||[];state.cashbook.push({id:nextCb(),date:todayKey(),time,dir:'in',cat:'Customer wallet top-up',amount:changeCreditAmount,method:c.method==='Unpaid / credit'?(document.getElementById('posDepositMethod')?.value||'Cash'):c.method,accountId:saleAcc,note:'CH-'+id+' · '+customer+' · POS change retained as Store Credit',customerChangeCreditId:id})}activity('POS sale completed',id,items.length===1?items[0].location:'Multiple locations',`−${items.reduce((n,i)=>n+i.qty,0)} pairs · ${money(c.total)}`);const saved=persist('sales');if(!saved){restoreShopState(before);posCart=beforeCart;renderAll();toast('Sale was not saved. Stock, wallet and Cashbook changes were rolled back. Please retry.');return}clearPosCart();['posTendered','posDiscValue','posCustomer','posStoreCredit'].forEach(x=>{const el=document.getElementById(x);if(el)el.value=''});const ct=document.getElementById('posCreditTerms');if(ct)ct.dataset.customer='';renderAll();posSaleReceiptOpen=true;openReceipt(id)}
+state.sales.unshift(...rows);if(changeCreditAmount>0){state.customerCredits=state.customerCredits||[];state.customerCredits.unshift({id:'CH-'+String(state.customerCredits.length+1).padStart(4,'0'),customer,amount:changeCreditAmount,used:0,date:todayKey(),time,ref:id+' · POS change converted to Store Credit',status:'Available',type:'pos_change_credit',source:'pos_change'});}if(c.storeCreditUsed>0&&!consumeCustomerStoreCredit(customer,c.storeCreditUsed,id)){state.sales=state.sales.filter(x=>(x.transactionId||x.id)!==id);restoreShopState(before);posCart=beforeCart;toast('Store credit changed. No sale or stock change was saved. Review the cart and try again.');return}if(c.cashReceived>0){state.cashbook=state.cashbook||[];state.cashbook.push({id:nextCb(),date:todayKey(),time,dir:'in',cat:'Customer collection',amount:c.cashReceived,method:c.depositMethod||c.method,accountId:saleAcc,note:'CC-SALE-'+id+' · '+(customer||'Walk-in'),customerCollectionId:'CC-SALE-'+id,sourceTransactionId:id})}if(changeCreditAmount>0){state.cashbook=state.cashbook||[];state.cashbook.push({id:nextCb(),date:todayKey(),time,dir:'in',cat:'Customer wallet top-up',amount:changeCreditAmount,method:c.method==='Unpaid / credit'?(document.getElementById('posDepositMethod')?.value||'Cash'):c.method,accountId:saleAcc,note:'CH-'+id+' · '+customer+' · POS change retained as Store Credit',customerChangeCreditId:id})}activity('POS sale completed',id,items.length===1?items[0].location:'Multiple locations',`−${items.reduce((n,i)=>n+i.qty,0)} pairs · ${money(c.total)}`);const saved=persist();if(!saved){restoreShopState(before);posCart=beforeCart;renderAll();toast('Sale was not saved. Stock, wallet and Cashbook changes were rolled back. Please retry.');return}clearPosCart();['posTendered','posDiscValue','posCustomer','posStoreCredit'].forEach(x=>{const el=document.getElementById(x);if(el)el.value=''});const ct=document.getElementById('posCreditTerms');if(ct)ct.dataset.customer='';renderAll();posSaleReceiptOpen=true;openReceipt(id)}
 const vatOf=a=>SHOP.vatOn?Math.round(a*SHOP.vatRate/(100+SHOP.vatRate)):0;
 function showModal(t,b){document.getElementById('modalTitle').textContent=t;document.getElementById('modalBody').innerHTML=b;document.getElementById('modalBackdrop').classList.add('show')}
 const tOf=id=>txns().find(x=>x.id===id);
@@ -1801,21 +1785,4 @@ document.addEventListener('visibilitychange',()=>{
     if(saveQueue.length>0) flushSave();
   }
 });
-(async()=>{const loaded=await load();if(!loaded){if(typeof toast==='function')toast('Shop360 could not verify the latest business data. Please check your connection and reload before continuing.');return;}norm();if(typeof accInit==='function')accInit();state.products.forEach(ensureBatches);costFix();snapDaily();VR=vocabRules();state.categories.forEach(c=>{if(c.emoji)EMOJI[c.name]=c.emoji});startVocab();renderAll();})();
-
-// Expose mutable state for cross-script access by the Realtime bridge.
-// getters/setters keep this in sync with the let-bound variables in this script.
-window.__shop360BridgeState=(function(){
-  return{
-    get saveVersion(){return saveVersion;},
-    set saveVersion(v){saveVersion=v;},
-    get stateReady(){return stateReady;},
-    set stateReady(v){stateReady=v;},
-    get savePending(){return savePending;},
-    set savePending(v){savePending=v;},
-    get saveQueue(){return saveQueue;},
-    set saveQueue(v){saveQueue=v;},
-    get lastGoodPayload(){return lastGoodPayload;},
-    set lastGoodPayload(v){lastGoodPayload=v;},
-  };
-})();
+(async()=>{const loaded=await load();if(!loaded){if(typeof toast==='function')toast('Shop360 could not verify the latest business data. Please check your connection and reload before continuing.');return;}norm();accInit();state.products.forEach(ensureBatches);costFix();snapDaily();VR=vocabRules();state.categories.forEach(c=>{if(c.emoji)EMOJI[c.name]=c.emoji});startVocab();renderAll();})();
