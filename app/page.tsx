@@ -17,8 +17,12 @@ export const dynamic = "force-dynamic";
 const REALTIME_BRIDGE = `
 window.__shop360Sync=(function(){
   var pending=null,applying=false,tries=0,timer=null;
+  function bs(){return window.__shop360BridgeState;}
   function blocker(){return document.getElementById('shop360-state-load-blocker');}
-  function canApply(){return stateReady && !savePending && saveQueue.length===0 && !blocker() && !applying;}
+  function canApply(){
+    var s=bs();
+    return s&&s.stateReady&&!s.savePending&&s.saveQueue.length===0&&!blocker()&&!applying;
+  }
   function stop(){if(timer){clearTimeout(timer);timer=null;}}
   function schedule(){if(timer)return;timer=setTimeout(function(){timer=null;run();},500);}
   function run(){
@@ -29,7 +33,8 @@ window.__shop360Sync=(function(){
       return;
     }
     var v=pending;pending=null;tries=0;applying=true;
-    if(v<=saveVersion){applying=false;if(pending!==null)schedule();return;}
+    var s=bs();var sv=s?s.saveVersion:-1;
+    if(v<=sv){applying=false;if(pending!==null)schedule();return;}
     load(0,true).then(function(ok){
       if(ok&&typeof renderAll==='function')renderAll();
     }).catch(function(e){
@@ -40,10 +45,13 @@ window.__shop360Sync=(function(){
     });
   }
   return {
-    getVersion:function(){return saveVersion;},
+    getVersion:function(){
+      var s=bs();return s?s.saveVersion:-1;
+    },
     applyRemote:function(version,updatedAt){
       if(typeof version!=='number'||!isFinite(version))return false;
-      if(version<=saveVersion)return true;
+      var s=bs();var sv=s?s.saveVersion:-1;
+      if(version<=sv)return true;
       pending=version;
       if(canApply()){stop();run();}else schedule();
       return true;
